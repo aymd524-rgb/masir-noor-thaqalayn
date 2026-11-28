@@ -1,0 +1,4 @@
+project_id = "pxwdfwozinxipvudupbl"
+
+[functions.mushaf-page]
+verify_jwt = false
