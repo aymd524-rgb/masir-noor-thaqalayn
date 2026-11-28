@@ -64,7 +64,7 @@ function orderByPosition(a: any, b: any) {
     || Number(a.record_data.position_in_line ?? 0) - Number(b.record_data.position_in_line ?? 0);
 }
 
-async function getReaderPage(sb: ReturnType<typeof createClient>, page: number) {
+async function getReaderPage(sb: any, page: number) {
   const { data: state, error: stateError } = await sb.from(STATE_TABLE)
     .select("last_synced_at")
     .eq("sync_key", SYNC_KEY)
@@ -225,7 +225,7 @@ Deno.serve(async (req: Request) => {
   const serviceKey = getSupabaseServerKey();
   if (!url || !serviceKey) return json({ error: "Reader server is not configured." }, 503, headers);
   try {
-    const sb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const sb = createClient<any>(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const data = await getReaderPage(sb, page);
     pageCache.set(page, { expiresAt: Date.now() + 10 * 60 * 1000, data });
     return json(data, 200, headers);
