@@ -260,6 +260,12 @@ Deno.serve(async (req: Request) => {
     });
     if (lockError || acquired !== true) return new Response("Content Sync is already running", { status: 409 });
     try {
+      // A prior invocation may have been terminated before its finally block ran.
+      // The database lease guarantees no other active sync owns this staging table.
+      const { error: abandonedStageError } = await sb.from("qf_content_sync_stage")
+        .delete().neq("sync_run_id", syncRunId);
+      if (abandonedStageError) throw new Error("Could not clear abandoned snapshot staging rows");
+
       const result = await syncResource(sb, lockId, syncRunId);
       return new Response(JSON.stringify({ ok: true, ...result, syncedAt: new Date().toISOString() }), {
         headers: { "content-type": "application/json; charset=utf-8" },
