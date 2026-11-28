@@ -56,6 +56,7 @@ export function MushafPageView({
           <div
             dir="rtl"
             lang="ar"
+            translate="no"
             style={{ fontSize: `calc(${scale} * 4.6cqi)` } as CSSProperties}
             className={cn("font-mushaf transition-opacity", loading && "opacity-50")}
           >
@@ -170,57 +171,11 @@ function Word({ w, highlighted }: { w: MushafWord; highlighted: boolean }) {
     return (
       <span
         aria-label={`پایان آیه ${faNum(w.ayah)}`}
-        className={cn("shrink-0 rounded-full text-gold-foreground", highlighted && "bg-gold-soft")}
+        className={cn("shrink-0 rounded-full", highlighted && "bg-gold-soft")}
       >
         {w.text}
       </span>
     );
   }
-  return <span className={cn("rounded-md", highlighted && "bg-gold-soft text-primary-deep")}>{w.text}</span>;
-}
-
-/** Shrinks a single source line to fit the width; never moves words to another line. */
-function FitLine({ children, fit, justify, wrap }: { children: ReactNode; fit: boolean; justify: boolean; wrap: boolean }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
-  const [k, setK] = useState(1);
-
-  useEffect(() => {
-    if (!fit) {
-      setK(1);
-      return;
-    }
-    const o = outer.current;
-    const i = inner.current;
-    if (!o || !i) return;
-    const measure = () => {
-      i.style.fontSize = "1em";
-      const natural = i.scrollWidth;
-      const ratio = natural > 0 ? o.clientWidth / natural : 1;
-      const current = ratio < 1 ? Math.max(0.55, ratio * 0.99) : 1;
-      i.style.fontSize = `${current}em`;
-      setK(current);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(o);
-    void document.fonts?.ready.then(measure);
-    return () => ro.disconnect();
-  }, [fit, children]);
-
-  return (
-    <div ref={outer} className="flex min-w-0 items-center overflow-hidden">
-      <div
-        ref={inner}
-        style={{ fontSize: `${k}em` }}
-        className={cn(
-          "flex w-full items-center gap-x-[0.18em] leading-[2]",
-          wrap ? "flex-wrap justify-center" : "whitespace-nowrap",
-          !wrap && (justify ? "justify-between" : "justify-center"),
-        )}
-      >
-        {children}
-      </div>
-    </div>
-  );
+  return <span className={cn(highlighted && "rounded-sm bg-gold-soft")}>{w.text}</span>;
 }
