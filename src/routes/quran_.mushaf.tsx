@@ -19,6 +19,7 @@ export const Route = createFileRoute("/quran_/mushaf")({
     meta: [
       { title: "مصحف ۱۵ سطری | مسیر نور ثقلین" },
       { name: "description", content: "نمایشگر مصحف حفظی ۱۵ سطری با ورق زدن، انتخاب سوره و جزء، جست‌وجوی آیه و نشانک." },
+      { name: "google", content: "notranslate" },
       { property: "og:title", content: "مصحف ۱۵ سطری | مسیر نور ثقلین" },
       { property: "og:description", content: "نمایشگر مصحف حفظی ۱۵ سطری برای تلاوت و حفظ قرآن کریم." },
       { property: "og:type", content: "website" },
