@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
-import { SURAHS } from "../../../src/lib/mushaf/tanzil-metadata.ts";
+import { SURAH_AYAH_COUNTS } from "../_shared/surah-ayah-counts.ts";
 
 const DEFAULT_ORIGINS = [
   "https://masir-noor-learning-circle.lovable.app",
@@ -142,7 +142,7 @@ async function getReaderPage(sb: ReturnType<typeof createClient>, page: number) 
   const lastVerseKey = lastRow ? verseKeyById.get(String(lastRow.verse_id)) : undefined;
   if (lastVerseKey) {
     const [surah = 0, ayah = 0] = lastVerseKey.split(":").map(Number);
-    const count = SURAHS[surah - 1]?.[1] ?? 0;
+    const count = SURAH_AYAH_COUNTS[surah - 1] ?? 0;
     if (ayah === count && surah < 114) {
       let lastUsed = -1;
       slots.forEach((slot, index) => { if (slot) lastUsed = index; });
