@@ -52,12 +52,13 @@ async function getAccessToken(): Promise<string> {
       if (typeof result.access_token !== "string" || typeof result.expires_in !== "number") {
         throw new Error("Invalid Quran Foundation token response");
       }
-      cachedToken = result.access_token;
+      const tokenValue = result.access_token as string;
+      cachedToken = tokenValue;
       tokenExpiresAt = Date.now() + result.expires_in * 1000;
-      return cachedToken;
+      return tokenValue;
     })().finally(() => { tokenPromise = null; });
   }
-  return await tokenPromise;
+  return await tokenPromise!;
 }
 
 async function qfFetch(url: string): Promise<any> {
@@ -89,7 +90,7 @@ function recordRow(group: string, resourceId: number, record: any) {
   };
 }
 
-async function writeRows(sb: ReturnType<typeof createClient>, rows: any[]) {
+async function writeRows(sb: any, rows: any[]) {
   const batchSize = 400;
   const chunks: any[][] = [];
   for (let i = 0; i < rows.length; i += batchSize) chunks.push(rows.slice(i, i + batchSize));
@@ -102,7 +103,7 @@ async function writeRows(sb: ReturnType<typeof createClient>, rows: any[]) {
   }
 }
 
-async function replaceSnapshot(sb: ReturnType<typeof createClient>, url: string, group: string, resourceId: number) {
+async function replaceSnapshot(sb: any, url: string, group: string, resourceId: number) {
   const snapshot = await qfFetch(url);
   if (!Array.isArray(snapshot.records)) throw new Error("Content Sync snapshot has no records array");
   const { error: deleteError } = await sb.from(TABLE).delete().eq("resource_group", group).eq("resource_id", resourceId);
@@ -111,7 +112,7 @@ async function replaceSnapshot(sb: ReturnType<typeof createClient>, url: string,
   await writeRows(sb, rows);
 }
 
-async function syncResource(sb: ReturnType<typeof createClient>) {
+async function syncResource(sb: any) {
   const { contentBase } = environment();
   const { data: state, error: stateError } = await sb.from(STATE_TABLE)
     .select("sync_token,last_synced_at,sync_sequence")
@@ -223,7 +224,7 @@ Deno.serve(async (req: Request) => {
   const serviceKey = getSupabaseServerKey();
   if (!url || !serviceKey) return new Response("Supabase server configuration is missing", { status: 503 });
   try {
-    const sb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const sb = createClient<any>(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const result = await syncResource(sb);
     return new Response(JSON.stringify({ ok: true, ...result, syncedAt: new Date().toISOString() }), {
       headers: { "content-type": "application/json; charset=utf-8" },
