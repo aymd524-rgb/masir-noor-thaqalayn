@@ -61,7 +61,23 @@ async function getAccessToken(): Promise<string> {
   return await tokenPromise!;
 }
 
+function trustedContentUrl(value: string, contentBase: string): string {
+  const base = new URL(contentBase);
+  const candidate = /^https?:\\/\\//i.test(value)
+    ? new URL(value)
+    : new URL(`${contentBase}${value.startsWith("/") ? "" : "/"}${value}`);
+  // Do not send OAuth credentials or client identifiers to hosts/paths
+  // supplied by upstream pagination or snapshot metadata.
+  if (candidate.protocol !== "https:" || candidate.origin !== base.origin
+    || !candidate.pathname.startsWith(`${base.pathname}/`)) {
+    throw new Error("Quran Foundation returned an untrusted content URL");
+  }
+  return candidate.toString();
+}
+
 async function qfFetch(url: string): Promise<any> {
+  const { contentBase } = environment();
+  url = trustedContentUrl(url, contentBase);
   const clientId = Deno.env.get("QF_CLIENT_ID");
   if (!clientId) throw new Error("QF_CLIENT_ID missing");
   let token = await getAccessToken();
@@ -153,7 +169,7 @@ async function syncResource(sb: any) {
 
       if (type === "RESOURCE_CREATE" || type === "RESOURCE_INVALIDATE") {
         const snapshotPath = mutation.snapshot_url ?? `/api/v4/resources/snapshots/${group}/${resourceId}`;
-        const snapshotUrl = /^https?:\/\//i.test(snapshotPath) ? snapshotPath : `${contentBase}${snapshotPath.startsWith("/") ? "" : "/"}${snapshotPath}`;
+        const snapshotUrl = trustedContentUrl(snapshotPath, contentBase);
         await replaceSnapshot(sb, snapshotUrl, group, resourceId);
         snapshotted.add(resourceKey);
         refreshed += 1;
@@ -198,7 +214,7 @@ async function syncResource(sb: any) {
     const nextPage = sync.next_page_url ?? payload.next_page_url;
     if (!hasMore) break;
     if (typeof nextPage !== "string" || !nextPage) throw new Error("Content Sync says more pages remain but supplied no cursor");
-    nextUrl = /^https?:\/\//i.test(nextPage) ? nextPage : `${contentBase}${nextPage.startsWith("/") ? "" : "/"}${nextPage}`;
+    nextUrl = trustedContentUrl(nextPage, contentBase);
     if (pageCount === 99) throw new Error("Content Sync pagination exceeded safety limit");
   }
 
