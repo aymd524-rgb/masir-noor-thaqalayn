@@ -25,7 +25,7 @@ Official references:
 
 ## Supabase setup
 
-Apply migration `20261129123000_quran_foundation_content_sync.sql` before deploying the functions. The tables have RLS enabled and no client-role policies; only the server-side service key can access them.
+Apply migration `20261129123000_quran_foundation_content_sync.sql` before deploying the functions. The tables have RLS enabled and no client-role policies; only the server-side secret key can access them.
 
 Set these Edge Function secrets in Supabase Dashboard > Edge Functions > Secrets (never in frontend variables, GitHub files, or chat):
 
@@ -46,8 +46,31 @@ Deploy both functions:
 1. Deploy `mushaf-sync` and `mushaf-page` after the migration and secrets are set.
 2. Invoke `mushaf-sync` once with a POST request and `Authorization: Bearer <MUSHAF_SYNC_SECRET>`. It bootstraps the two Content Sync resources and stores the final sync token only after all pages/snapshots finish.
 3. Enable `pg_cron` and `pg_net` in Supabase Extensions.
-4. Store the project URL and the sync secret in Supabase Vault. Schedule `mushaf-sync` every 3 days (more often than the required 7-day maximum) using `net.http_post`; use the Vault secret in the Authorization header. Supabase's official [Edge Function scheduling guide](https://supabase.com/docs/guides/functions/schedule-functions) shows the Vault + Cron pattern.
-5. Check Cron job runs and the `qf_content_sync_state.last_synced_at` value. The reader returns an unavailable state if the sync is missing or overdue.
+4. Store the project URL and the same sync secret in Supabase Vault. Then schedule a daily job (4:00 UTC) using this pattern:
+
+```sql
+select vault.create_secret('https://pxwdfwozinxipvudupbl.supabase.co', 'project_url');
+select vault.create_secret('<your MUSHAF_SYNC_SECRET value>', 'mushaf_sync_secret');
+
+select cron.schedule(
+  'quran-foundation-content-sync',
+  '0 4 * * *',
+  $$
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/mushaf-sync',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'mushaf_sync_secret')
+    ),
+    body := '{"action":"sync"}'::jsonb
+  ) as request_id;
+  $$
+);
+```
+
+The secret placeholder must be replaced in the user's Supabase SQL editor; do not send it in chat or commit it. Supabase's official [Edge Function scheduling guide](https://supabase.com/docs/guides/functions/schedule-functions) documents the Vault + Cron pattern.
+
+5. Check Cron job runs and `qf_content_sync_state.last_synced_at`. The reader returns an unavailable state if the sync is missing or overdue.
 
 ## Frontend activation
 
