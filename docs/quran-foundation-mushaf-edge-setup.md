@@ -25,7 +25,12 @@ Official references:
 
 ## Supabase setup
 
-Apply migration `20261129123000_quran_foundation_content_sync.sql` before deploying the functions. The tables have RLS enabled and no client-role policies; only the server-side secret key can access them.
+Apply **both migrations in timestamp order** before deploying the functions:
+
+1. `20261129123000_quran_foundation_content_sync.sql` — creates the private Content Sync state and record tables.
+2. `20261129140000_qf_content_sync_atomic_snapshots.sql` — adds the staging table, lease/lock RPCs, and atomic snapshot activation RPC.
+
+The second migration is required: `mushaf-sync` calls those RPCs to serialize sync runs and safely activate snapshots. The tables have RLS enabled and no client-role policies; only the server-side secret key can access them.
 
 Set these Edge Function secrets in Supabase Dashboard > Edge Functions > Secrets (never in frontend variables, GitHub files, or chat):
 
@@ -43,7 +48,7 @@ Deploy both functions:
 
 ## First sync and recurring sync
 
-1. Deploy `mushaf-sync` and `mushaf-page` after the migration and secrets are set.
+1. Confirm both migrations completed successfully, then deploy `mushaf-sync` and `mushaf-page` after the secrets are set.
 2. Invoke `mushaf-sync` once with a POST request and `Authorization: Bearer <MUSHAF_SYNC_SECRET>`. It bootstraps the two Content Sync resources and stores the final sync token only after all pages/snapshots finish.
 3. Enable `pg_cron` and `pg_net` in Supabase Extensions.
 4. Store the project URL and the same sync secret in Supabase Vault. Then schedule a daily job (4:00 UTC) using this pattern:
