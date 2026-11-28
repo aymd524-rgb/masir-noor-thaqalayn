@@ -106,30 +106,42 @@ function recordRow(group: string, resourceId: number, record: any) {
   };
 }
 
-async function writeRows(sb: any, rows: any[]) {
+async function renewSyncLease(sb: any, lockId: string) {
+  const { data, error } = await sb.rpc("qf_renew_content_sync_lease", {
+    p_sync_key: SYNC_KEY, p_lock_id: lockId,
+  });
+  if (error || data !== true) throw new Error("Content Sync lease lost");
+}
+
+async function writeStageRows(sb: any, rows: any[], syncRunId: string) {
   const batchSize = 400;
-  const chunks: any[][] = [];
-  for (let i = 0; i < rows.length; i += batchSize) chunks.push(rows.slice(i, i + batchSize));
-  for (let i = 0; i < chunks.length; i += 4) {
-    const results = await Promise.all(chunks.slice(i, i + 4).map((chunk) =>
-      sb.from(TABLE).upsert(chunk, { onConflict: "resource_group,resource_id,record_type,record_key" }),
-    ));
-    const failed = results.find((result) => result.error);
-    if (failed?.error) throw new Error(`Could not save synced content: ${failed.error.message}`);
+  for (let i = 0; i < rows.length; i += batchSize) {
+    await renewSyncLease(sb, activeLockId);
+    const chunk = rows.slice(i, i + batchSize).map((row) => ({ ...row, sync_run_id: syncRunId }));
+    const { error } = await sb.from("qf_content_sync_stage").upsert(chunk, {
+      onConflict: "sync_run_id,resource_group,resource_id,record_type,record_key",
+    });
+    if (error) throw new Error("Could not stage Quran snapshot");
   }
 }
 
-async function replaceSnapshot(sb: any, url: string, group: string, resourceId: number) {
+let activeLockId = "";
+
+async function replaceSnapshot(sb: any, url: string, group: string, resourceId: number, syncRunId: string) {
   const snapshot = await qfFetch(url);
   if (!Array.isArray(snapshot.records) || snapshot.records.length === 0) throw new Error("Content Sync snapshot has no records");
-  // Validate all snapshot rows before deleting the currently cached resource.
   const rows = snapshot.records.map((record: any) => recordRow(group, resourceId, record));
-  const { error: deleteError } = await sb.from(TABLE).delete().eq("resource_group", group).eq("resource_id", resourceId);
-  if (deleteError) throw new Error(`Could not replace synced resource: ${deleteError.message}`);
-  await writeRows(sb, rows);
+  await writeStageRows(sb, rows, syncRunId);
+  await renewSyncLease(sb, activeLockId);
+  const { data, error } = await sb.rpc("qf_activate_content_sync_snapshot", {
+    p_sync_key: SYNC_KEY, p_lock_id: activeLockId, p_sync_run_id: syncRunId,
+    p_resource_group: group, p_resource_id: resourceId,
+  });
+  if (error || data !== true) throw new Error("Could not atomically activate Quran snapshot");
 }
 
-async function syncResource(sb: any) {
+async function syncResource(sb: any, lockId: string, syncRunId: string) {
+  activeLockId = lockId;
   const { contentBase } = environment();
   const { data: state, error: stateError } = await sb.from(STATE_TABLE)
     .select("sync_token,last_synced_at,sync_sequence")
@@ -158,10 +170,12 @@ async function syncResource(sb: any) {
   let applied = 0;
   let refreshed = 0;
   for (let pageCount = 0; pageCount < 100; pageCount += 1) {
+    await renewSyncLease(sb, lockId);
     const payload = await qfFetch(nextUrl);
     const sync = payload.sync ?? payload;
     const mutations = Array.isArray(sync.mutations) ? sync.mutations : [];
     for (const mutation of mutations) {
+      await renewSyncLease(sb, lockId);
       const group = String(mutation.resource_group ?? "");
       const resourceId = Number(mutation.resource_id);
       const resourceKey = `${group}:${resourceId}`;
@@ -171,7 +185,7 @@ async function syncResource(sb: any) {
       if (type === "RESOURCE_CREATE" || type === "RESOURCE_INVALIDATE") {
         const snapshotPath = mutation.snapshot_url ?? `/api/v4/resources/snapshots/${group}/${resourceId}`;
         const snapshotUrl = trustedContentUrl(snapshotPath, contentBase);
-        await replaceSnapshot(sb, snapshotUrl, group, resourceId);
+        await replaceSnapshot(sb, snapshotUrl, group, resourceId, syncRunId);
         snapshotted.add(resourceKey);
         refreshed += 1;
         applied += 1;
@@ -242,10 +256,23 @@ Deno.serve(async (req: Request) => {
   if (!url || !serviceKey) return new Response("Supabase server configuration is missing", { status: 503 });
   try {
     const sb = createClient<any>(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const result = await syncResource(sb);
-    return new Response(JSON.stringify({ ok: true, ...result, syncedAt: new Date().toISOString() }), {
-      headers: { "content-type": "application/json; charset=utf-8" },
+    const lockId = crypto.randomUUID();
+    const syncRunId = crypto.randomUUID();
+    const { data: acquired, error: lockError } = await sb.rpc("qf_acquire_content_sync_lease", {
+      p_sync_key: SYNC_KEY, p_lock_id: lockId,
     });
+    if (lockError || acquired !== true) return new Response("Content Sync is already running", { status: 409 });
+    activeLockId = lockId;
+    try {
+      const result = await syncResource(sb, lockId, syncRunId);
+      return new Response(JSON.stringify({ ok: true, ...result, syncedAt: new Date().toISOString() }), {
+        headers: { "content-type": "application/json; charset=utf-8" },
+      });
+    } finally {
+      await sb.from("qf_content_sync_stage").delete().eq("sync_run_id", syncRunId);
+      await sb.rpc("qf_release_content_sync_lease", { p_sync_key: SYNC_KEY, p_lock_id: lockId });
+      activeLockId = "";
+    }
   } catch (error) {
     // Log only a safe error category. Never log credentials, tokens, raw upstream bodies,
     // database messages, or synced Quran content.
