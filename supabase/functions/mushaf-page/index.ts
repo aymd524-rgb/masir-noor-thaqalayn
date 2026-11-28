@@ -75,6 +75,19 @@ async function getReaderPage(sb: any, page: number) {
     throw new Error("Quran content sync is missing or overdue");
   }
 
+  const { data: mushafRecord, error: mushafError } = await sb.from(TABLE)
+    .select("record_data")
+    .eq("resource_group", "mushafs")
+    .eq("resource_id", 5)
+    .eq("record_type", "mushaf")
+    .eq("record_key", "5")
+    .maybeSingle();
+  if (mushafError || !mushafRecord) throw new Error("Mushaf metadata is missing");
+  const linesPerPage = Number(mushafRecord.record_data.lines_per_page);
+  if (!Number.isInteger(linesPerPage) || linesPerPage < 1 || linesPerPage > 15) {
+    throw new Error("Invalid line count in Mushaf metadata");
+  }
+
   const { data: pageRecord, error: pageError } = await sb.from(TABLE)
     .select("record_data")
     .eq("resource_group", "mushafs")
@@ -106,7 +119,11 @@ async function getReaderPage(sb: any, page: number) {
   if (versesError || !verseRows?.length) throw new Error("Quran core verse references are missing");
   const verseKeyById = new Map<string, string>(verseRows.map((row: any) => [String(row.record_key), String(row.record_data.verse_key)]));
 
-  const slots: (DisplayLine | null)[] = Array.from({ length: 15 }, () => null);
+  const maxWordLine = Math.max(...wordRows.map((row: any) => Number(row.record_data.line_number)));
+  // Opening pages in this 15-line edition use the documented short 8-line layout
+  // when the synced word positions confirm that shape; otherwise trust metadata.
+  const lineCount = page <= 2 && maxWordLine <= 8 ? 8 : linesPerPage;
+  const slots: (DisplayLine | null)[] = Array.from({ length: lineCount }, () => null);
   for (const row of wordRows) {
     const data = row.record_data;
     const verseKey = verseKeyById.get(String(data.verse_id));
@@ -114,7 +131,7 @@ async function getReaderPage(sb: any, page: number) {
     const [surah = 0, ayah = 0] = verseKey.split(":").map(Number);
     const line = Number(data.line_number);
     const text = typeof data.text === "string" ? data.text : "";
-    if (!surah || !ayah || !Number.isInteger(line) || line < 1 || line > 15 || !text) {
+    if (!surah || !ayah || !Number.isInteger(line) || line < 1 || line > lineCount || !text) {
       throw new Error("Invalid positioned word in synced Mushaf data");
     }
     const index = line - 1;
@@ -148,6 +165,9 @@ async function getReaderPage(sb: any, page: number) {
     if (!current || line < current.firstLine) firstVerses.set(verseKey, { surah, firstLine: line });
   }
   for (const item of firstVerses.values()) placeHeader(item.surah, item.firstLine);
+  // Al-Fatihah's heading occupies the first line of the decorated opening page;
+  // its basmala is already part of ayah 1 and must not be added separately.
+  if (page === 1 && !slots[0]) slots[0] = { kind: "surah-header", surah: 1 };
 
   const lastRow = wordRows.at(-1)?.record_data;
   const lastVerseKey = lastRow ? verseKeyById.get(String(lastRow.verse_id)) : undefined;
@@ -157,7 +177,7 @@ async function getReaderPage(sb: any, page: number) {
     if (ayah === count && surah < 114) {
       let lastUsed = -1;
       slots.forEach((slot, index) => { if (slot) lastUsed = index; });
-      const free = 14 - lastUsed;
+      const free = lineCount - 1 - lastUsed;
       if (free > 0 && free <= 2) {
         const nextSurah = surah + 1;
         slots[lastUsed + 1] = { kind: "surah-header", surah: nextSurah };
