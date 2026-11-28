@@ -30,6 +30,9 @@ jobs:
           bun-version: latest
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      # Validate the checked-in prototype before replacing it with a selected-page snapshot.
+      - name: Run application tests
+        run: bun run test
       - name: Fetch selected Mushaf pages
         env:
           FULL_MUSHAF: ${{ inputs.full_mushaf }}
@@ -40,8 +43,6 @@ jobs:
           else
             bun scripts/fetch-mushaf-snapshot.ts "--pages=$MUSHAF_PAGES"
           fi
-      - name: Run application tests
-        run: bun run test
       - name: Build application
         run: bun run build
       - name: Upload generated snapshot for review
