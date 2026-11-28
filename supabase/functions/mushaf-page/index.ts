@@ -16,6 +16,17 @@ const rateLimits = new Map<string, { startedAt: number; count: number }>();
 const pageCache = new Map<number, { expiresAt: number; data: unknown }>();
 const SYNC_KEY = "quran_core:1;mushafs:5";
 const TABLE = "qf_content_sync_records";
+function getSupabaseServerKey(): string | null {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    return typeof keys.default === "string" ? keys.default : null;
+  } catch {
+    return null;
+  }
+}
+
 const STATE_TABLE = "qf_content_sync_state";
 
 type DisplayWord = { text: string; kind: "word" | "end"; surah: number; ayah: number };
@@ -211,7 +222,7 @@ Deno.serve(async (req: Request) => {
   if (cached && cached.expiresAt > Date.now()) return json(cached.data, 200, headers);
 
   const url = Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = getSupabaseServerKey();
   if (!url || !serviceKey) return json({ error: "Reader server is not configured." }, 503, headers);
   try {
     const sb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
