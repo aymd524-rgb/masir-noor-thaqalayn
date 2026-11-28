@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { SURAHS } from "../../../src/lib/mushaf/tanzil-metadata.ts";
 
 const DEFAULT_ORIGINS = [
   "https://masir-noor-learning-circle.lovable.app",
@@ -16,6 +17,11 @@ let accessToken: string | null = null;
 let tokenExpiresAt = 0;
 let tokenPromise: Promise<string> | null = null;
 
+type DisplayWord = { text: string; kind: "word" | "end"; surah: number; ayah: number };
+type DisplayLine = { kind: "ayah"; words: DisplayWord[] } | { kind: "surah-header"; surah: number } | { kind: "basmala" } | { kind: "empty" };
+type QfWord = { char_type_name: string; text_qpc_hafs?: string; text_uthmani?: string; text?: string; line_number?: number; page_number?: number };
+type QfVerse = { verse_key: string; words: QfWord[] };
+
 const json = (body: unknown, status: number, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(body), {
     status,
@@ -26,7 +32,7 @@ function cors(origin: string | null): Headers {
   const headers = new Headers({
     "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
     "access-control-allow-methods": "POST, OPTIONS",
-    "vary": "Origin",
+    vary: "Origin",
   });
   if (origin && originList.includes(origin)) headers.set("access-control-allow-origin", origin);
   return headers;
@@ -46,13 +52,9 @@ function checkRateLimit(ip: string): boolean {
 function getEnvironment() {
   const env = Deno.env.get("QF_ENV");
   if (env !== "production" && env !== "prelive") throw new Error("QF_ENV must be production or prelive");
-  const authBase = env === "production"
-    ? "https://oauth2.quran.foundation"
-    : "https://prelive-oauth2.quran.foundation";
-  const apiBase = env === "production"
-    ? "https://apis.quran.foundation"
-    : "https://apis-prelive.quran.foundation";
-  return { authBase, apiBase };
+  return env === "production"
+    ? { authBase: "https://oauth2.quran.foundation", apiBase: "https://apis.quran.foundation" }
+    : { authBase: "https://prelive-oauth2.quran.foundation", apiBase: "https://apis-prelive.quran.foundation" };
 }
 
 async function requestToken(): Promise<string> {
@@ -105,14 +107,70 @@ async function qfJson(path: string): Promise<any> {
   return await response.json();
 }
 
+function buildDisplayLines(verses: QfVerse[], page: number, basmala: string[]): DisplayLine[] {
+  const slots: (DisplayLine | null)[] = Array.from({ length: 15 }, () => null);
+  for (const verse of verses) {
+    const [surah = 0, ayah = 0] = verse.verse_key.split(":").map(Number);
+    if (!surah || !ayah || !Array.isArray(verse.words)) throw new Error("Invalid verse data from Quran Foundation");
+    for (const word of verse.words) {
+      if (word.page_number !== undefined && word.page_number !== page) continue;
+      if (word.char_type_name !== "word" && word.char_type_name !== "end") continue;
+      const line = Number(word.line_number);
+      const text = word.text_qpc_hafs ?? word.text_uthmani ?? word.text ?? "";
+      if (!Number.isInteger(line) || line < 1 || line > 15 || !text) throw new Error("Invalid positioned word from Quran Foundation");
+      const index = line - 1;
+      const item: DisplayWord = { text, kind: word.char_type_name === "end" ? "end" : "word", surah, ayah };
+      if (slots[index]?.kind === "ayah") (slots[index] as Extract<DisplayLine, { kind: "ayah" }>).words.push(item);
+      else slots[index] = { kind: "ayah", words: [item] };
+    }
+  }
+
+  const placeHeader = (surah: number, firstLine: number) => {
+    const needsBasmala = surah !== 1 && surah !== 9;
+    const basmalaIndex = firstLine - 2;
+    const headerIndex = needsBasmala ? firstLine - 3 : firstLine - 2;
+    if (needsBasmala && basmalaIndex >= 0 && !slots[basmalaIndex]) slots[basmalaIndex] = { kind: "basmala" };
+    if (headerIndex >= 0 && !slots[headerIndex]) slots[headerIndex] = { kind: "surah-header", surah };
+  };
+
+  for (const verse of verses) {
+    if (!verse.verse_key.endsWith(":1")) continue;
+    const [surah = 0] = verse.verse_key.split(":").map(Number);
+    const lines = verse.words
+      .filter((w) => w.page_number === undefined || w.page_number === page)
+      .filter((w) => w.char_type_name === "word" || w.char_type_name === "end")
+      .map((w) => Number(w.line_number))
+      .filter((line) => Number.isInteger(line) && line >= 1 && line <= 15);
+    if (lines.length) placeHeader(surah, Math.min(...lines));
+  }
+
+  const last = verses.at(-1);
+  if (last) {
+    const [surah = 0, ayah = 0] = last.verse_key.split(":").map(Number);
+    const ayahCount = SURAHS[surah - 1]?.[1] ?? 0;
+    if (ayah === ayahCount && surah < 114) {
+      let lastUsed = -1;
+      slots.forEach((slot, index) => { if (slot) lastUsed = index; });
+      const free = 14 - lastUsed;
+      if (free > 0 && free <= 2) {
+        const nextSurah = surah + 1;
+        slots[lastUsed + 1] = { kind: "surah-header", surah: nextSurah };
+        if (free > 1 && nextSurah !== 9) slots[lastUsed + 2] = { kind: "basmala" };
+      }
+    }
+  }
+  // Basmala is sent separately and rendered from the source-provided words.
+  return slots.map((slot) => slot ?? { kind: "empty" });
+}
+
 async function fetchPage(page: number) {
-  const verses: any[] = [];
+  const verses: QfVerse[] = [];
   let apiPage = 1;
   for (let requestCount = 0; requestCount < 5; requestCount += 1) {
     const query = new URLSearchParams({
       mushaf: "5",
       words: "true",
-      word_fields: "text_qpc_hafs,line_number",
+      word_fields: "text_qpc_hafs,line_number,page_number",
       per_page: "50",
       page: String(apiPage),
     });
@@ -126,11 +184,19 @@ async function fetchPage(page: number) {
   }
   const basmalaResult = await qfJson("/verses/by_key/1:1?words=true&word_fields=text_qpc_hafs");
   const basmala = (basmalaResult.verse?.words ?? [])
-    .filter((word: any) => word.char_type_name === "word")
-    .map((word: any) => word.text_qpc_hafs)
+    .filter((word: QfWord) => word.char_type_name === "word")
+    .map((word: QfWord) => word.text_qpc_hafs)
     .filter((word: unknown): word is string => typeof word === "string" && word.length > 0);
   if (!verses.length || !basmala.length) throw new Error("Quran Foundation returned an empty page or basmala");
-  return { verses, basmala, source: "Quran Foundation Content API — KFGQPC Hafs Mushaf 5" };
+  return {
+    page,
+    lines: buildDisplayLines(verses, page, basmala),
+    basmala,
+    provenance: {
+      label: "مصحف عثمانی حفص KFGQPC — دریافت زنده از Quran Foundation",
+      attribution: "متن و شماره سطرها: Quran Foundation Content API، مصحف KFGQPC Hafs (شناسه ۵). فهرست‌ها: Tanzil.net (CC BY 3.0)",
+    },
+  };
 }
 
 Deno.serve(async (req: Request) => {
