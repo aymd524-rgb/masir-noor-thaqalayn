@@ -69,8 +69,9 @@ create or replace function public.qf_activate_content_sync_snapshot(
 )
 returns boolean language plpgsql security definer set search_path = ''
 as $$
-declare v_state public.qf_content_sync_state%rowtype;
-declare v_count bigint;
+declare
+  v_state public.qf_content_sync_state%rowtype;
+  v_count bigint;
 begin
   select * into v_state from public.qf_content_sync_state
     where sync_key = p_sync_key for update;
