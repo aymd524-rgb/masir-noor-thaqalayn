@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { SURAHS } from "../../../src/lib/mushaf/tanzil-metadata.ts";
 
 const DEFAULT_ORIGINS = [
@@ -13,14 +14,12 @@ const originList = (Deno.env.get("MUSHAF_ALLOWED_ORIGINS") ?? DEFAULT_ORIGINS.jo
   .filter(Boolean);
 const rateLimits = new Map<string, { startedAt: number; count: number }>();
 const pageCache = new Map<number, { expiresAt: number; data: unknown }>();
-let accessToken: string | null = null;
-let tokenExpiresAt = 0;
-let tokenPromise: Promise<string> | null = null;
+const SYNC_KEY = "quran_core:1;mushafs:5";
+const TABLE = "qf_content_sync_records";
+const STATE_TABLE = "qf_content_sync_state";
 
 type DisplayWord = { text: string; kind: "word" | "end"; surah: number; ayah: number };
 type DisplayLine = { kind: "ayah"; words: DisplayWord[] } | { kind: "surah-header"; surah: number } | { kind: "basmala" } | { kind: "empty" };
-type QfWord = { char_type_name: string; text_qpc_hafs?: string; text_uthmani?: string; text?: string; line_number?: number; page_number?: number };
-type QfVerse = { verse_key: string; words: QfWord[] };
 
 const json = (body: unknown, status: number, headers: HeadersInit = {}) => {
   const responseHeaders = new Headers(headers);
@@ -49,80 +48,73 @@ function checkRateLimit(ip: string): boolean {
   return current.count <= 40;
 }
 
-function getEnvironment() {
-  const env = Deno.env.get("QF_ENV");
-  if (env !== "production" && env !== "prelive") throw new Error("QF_ENV must be production or prelive");
-  return env === "production"
-    ? { authBase: "https://oauth2.quran.foundation", apiBase: "https://apis.quran.foundation" }
-    : { authBase: "https://prelive-oauth2.quran.foundation", apiBase: "https://apis-prelive.quran.foundation" };
+function orderByPosition(a: any, b: any) {
+  return Number(a.record_data.position_in_page ?? 0) - Number(b.record_data.position_in_page ?? 0)
+    || Number(a.record_data.position_in_line ?? 0) - Number(b.record_data.position_in_line ?? 0);
 }
 
-async function requestToken(): Promise<string> {
-  const clientId = Deno.env.get("QF_CLIENT_ID");
-  const clientSecret = Deno.env.get("QF_CLIENT_SECRET");
-  if (!clientId || !clientSecret) throw new Error("Quran Foundation server credentials are missing");
-  const { authBase } = getEnvironment();
-  const scope = Deno.env.get("QF_SCOPE") ?? "content.quran.read";
-  const response = await fetch(`${authBase}/oauth2/token`, {
-    method: "POST",
-    headers: {
-      authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
-      "content-type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({ grant_type: "client_credentials", scope }),
-  });
-  if (!response.ok) throw new Error(`Quran Foundation token request failed (${response.status})`);
-  const token = await response.json();
-  if (typeof token.access_token !== "string" || typeof token.expires_in !== "number") {
-    throw new Error("Quran Foundation returned an invalid token response");
+async function getReaderPage(sb: ReturnType<typeof createClient>, page: number) {
+  const { data: state, error: stateError } = await sb.from(STATE_TABLE)
+    .select("last_synced_at")
+    .eq("sync_key", SYNC_KEY)
+    .maybeSingle();
+  if (stateError) throw new Error("Could not read content-sync status");
+  const lastSynced = state?.last_synced_at ? Date.parse(state.last_synced_at) : 0;
+  if (!lastSynced || Date.now() - lastSynced > 7 * 24 * 60 * 60 * 1000) {
+    throw new Error("Quran content sync is missing or overdue");
   }
-  accessToken = token.access_token;
-  tokenExpiresAt = Date.now() + token.expires_in * 1000;
-  return accessToken;
-}
 
-async function getToken(): Promise<string> {
-  if (accessToken && Date.now() < tokenExpiresAt - 30_000) return accessToken;
-  if (!tokenPromise) tokenPromise = requestToken().finally(() => { tokenPromise = null; });
-  return await tokenPromise;
-}
+  const { data: pageRecord, error: pageError } = await sb.from(TABLE)
+    .select("record_data")
+    .eq("resource_group", "mushafs")
+    .eq("resource_id", 5)
+    .eq("record_type", "mushaf_page")
+    .eq("record_data->>mushaf_id", "5")
+    .eq("record_data->>page_number", String(page))
+    .maybeSingle();
+  if (pageError || !pageRecord) throw new Error("Mushaf page is not present in the synced layout");
 
-async function qfJson(path: string): Promise<any> {
-  const { apiBase } = getEnvironment();
-  const clientId = Deno.env.get("QF_CLIENT_ID");
-  if (!clientId) throw new Error("QF_CLIENT_ID is missing");
-  let token = await getToken();
-  let response = await fetch(`${apiBase}/content/api/v4${path}`, {
-    headers: { "x-auth-token": token, "x-client-id": clientId },
-  });
-  if (response.status === 401) {
-    accessToken = null;
-    tokenExpiresAt = 0;
-    token = await getToken();
-    response = await fetch(`${apiBase}/content/api/v4${path}`, {
-      headers: { "x-auth-token": token, "x-client-id": clientId },
-    });
-  }
-  if (!response.ok) throw new Error(`Quran Foundation content request failed (${response.status})`);
-  return await response.json();
-}
+  const { data: wordRows, error: wordsError } = await sb.from(TABLE)
+    .select("record_key,record_data")
+    .eq("resource_group", "mushafs")
+    .eq("resource_id", 5)
+    .eq("record_type", "mushaf_word")
+    .eq("record_data->>mushaf_id", "5")
+    .eq("record_data->>page_number", String(page));
+  if (wordsError || !wordRows?.length) throw new Error("No positioned words found for this Mushaf page");
+  wordRows.sort(orderByPosition);
 
-function buildDisplayLines(verses: QfVerse[], page: number): DisplayLine[] {
+  const verseIds = [...new Set(wordRows.map((row: any) => String(row.record_data.verse_id)).filter((id: string) => id !== "undefined" && id !== "null"))];
+  if (!verseIds.length) throw new Error("Mushaf words have no verse references");
+  const { data: verseRows, error: versesError } = await sb.from(TABLE)
+    .select("record_key,record_data")
+    .eq("resource_group", "quran_core")
+    .eq("resource_id", 1)
+    .eq("record_type", "verse")
+    .in("record_key", verseIds);
+  if (versesError || !verseRows?.length) throw new Error("Quran core verse references are missing");
+  const verseKeyById = new Map<string, string>(verseRows.map((row: any) => [String(row.record_key), String(row.record_data.verse_key)]));
+
   const slots: (DisplayLine | null)[] = Array.from({ length: 15 }, () => null);
-  for (const verse of verses) {
-    const [surah = 0, ayah = 0] = verse.verse_key.split(":").map(Number);
-    if (!surah || !ayah || !Array.isArray(verse.words)) throw new Error("Invalid verse data from Quran Foundation");
-    for (const word of verse.words) {
-      if (word.page_number !== undefined && word.page_number !== page) continue;
-      if (word.char_type_name !== "word" && word.char_type_name !== "end") continue;
-      const line = Number(word.line_number);
-      const text = word.text_qpc_hafs ?? word.text_uthmani ?? word.text ?? "";
-      if (!Number.isInteger(line) || line < 1 || line > 15 || !text) throw new Error("Invalid positioned word from Quran Foundation");
-      const index = line - 1;
-      const item: DisplayWord = { text, kind: word.char_type_name === "end" ? "end" : "word", surah, ayah };
-      if (slots[index]?.kind === "ayah") (slots[index] as Extract<DisplayLine, { kind: "ayah" }>).words.push(item);
-      else slots[index] = { kind: "ayah", words: [item] };
+  for (const row of wordRows) {
+    const data = row.record_data;
+    const verseKey = verseKeyById.get(String(data.verse_id));
+    if (!verseKey) continue;
+    const [surah = 0, ayah = 0] = verseKey.split(":").map(Number);
+    const line = Number(data.line_number);
+    const text = typeof data.text === "string" ? data.text : "";
+    if (!surah || !ayah || !Number.isInteger(line) || line < 1 || line > 15 || !text) {
+      throw new Error("Invalid positioned word in synced Mushaf data");
     }
+    const index = line - 1;
+    const word: DisplayWord = {
+      text,
+      kind: data.char_type_name === "end" ? "end" : "word",
+      surah,
+      ayah,
+    };
+    if (slots[index]?.kind === "ayah") (slots[index] as Extract<DisplayLine, { kind: "ayah" }>).words.push(word);
+    else slots[index] = { kind: "ayah", words: [word] };
   }
 
   const placeHeader = (surah: number, firstLine: number) => {
@@ -133,22 +125,25 @@ function buildDisplayLines(verses: QfVerse[], page: number): DisplayLine[] {
     if (headerIndex >= 0 && !slots[headerIndex]) slots[headerIndex] = { kind: "surah-header", surah };
   };
 
-  for (const verse of verses) {
-    if (!verse.verse_key.endsWith(":1")) continue;
-    const [surah = 0] = verse.verse_key.split(":").map(Number);
-    const lines = verse.words
-      .filter((w) => w.page_number === undefined || w.page_number === page)
-      .filter((w) => w.char_type_name === "word" || w.char_type_name === "end")
-      .map((w) => Number(w.line_number))
-      .filter((line) => Number.isInteger(line) && line >= 1 && line <= 15);
-    if (lines.length) placeHeader(surah, Math.min(...lines));
+  const firstVerses = new Map<string, { surah: number; firstLine: number }>();
+  for (const row of wordRows) {
+    const data = row.record_data;
+    const verseKey = verseKeyById.get(String(data.verse_id));
+    if (!verseKey || !verseKey.endsWith(":1")) continue;
+    const [surah = 0] = verseKey.split(":").map(Number);
+    const line = Number(data.line_number);
+    if (!Number.isInteger(line) || line < 1 || line > 15) continue;
+    const current = firstVerses.get(verseKey);
+    if (!current || line < current.firstLine) firstVerses.set(verseKey, { surah, firstLine: line });
   }
+  for (const item of firstVerses.values()) placeHeader(item.surah, item.firstLine);
 
-  const last = verses.at(-1);
-  if (last) {
-    const [surah = 0, ayah = 0] = last.verse_key.split(":").map(Number);
-    const ayahCount = SURAHS[surah - 1]?.[1] ?? 0;
-    if (ayah === ayahCount && surah < 114) {
+  const lastRow = wordRows.at(-1)?.record_data;
+  const lastVerseKey = lastRow ? verseKeyById.get(String(lastRow.verse_id)) : undefined;
+  if (lastVerseKey) {
+    const [surah = 0, ayah = 0] = lastVerseKey.split(":").map(Number);
+    const count = SURAHS[surah - 1]?.[1] ?? 0;
+    if (ayah === count && surah < 114) {
       let lastUsed = -1;
       slots.forEach((slot, index) => { if (slot) lastUsed = index; });
       const free = 14 - lastUsed;
@@ -159,41 +154,34 @@ function buildDisplayLines(verses: QfVerse[], page: number): DisplayLine[] {
       }
     }
   }
-  return slots.map((slot) => slot ?? { kind: "empty" });
-}
 
-async function fetchPage(page: number) {
-  const verses: QfVerse[] = [];
-  let apiPage = 1;
-  for (let requestCount = 0; requestCount < 5; requestCount += 1) {
-    const query = new URLSearchParams({
-      mushaf: "5",
-      words: "true",
-      word_fields: "text_qpc_hafs,line_number,page_number",
-      per_page: "50",
-      page: String(apiPage),
-    });
-    const result = await qfJson(`/verses/by_page/${page}?${query.toString()}`);
-    if (!Array.isArray(result.verses)) throw new Error("Quran Foundation page response has no verses");
-    verses.push(...result.verses);
-    const next = result.pagination?.next_page;
-    if (!next) break;
-    apiPage = Number(next);
-    if (!Number.isInteger(apiPage) || apiPage < 1) throw new Error("Invalid Quran Foundation pagination");
-  }
-  const basmalaResult = await qfJson("/verses/by_key/1:1?words=true&word_fields=text_qpc_hafs");
-  const basmala = (basmalaResult.verse?.words ?? [])
-    .filter((word: QfWord) => word.char_type_name === "word")
-    .map((word: QfWord) => word.text_qpc_hafs)
-    .filter((word: unknown): word is string => typeof word === "string" && word.length > 0);
-  if (!verses.length || !basmala.length) throw new Error("Quran Foundation returned an empty page or basmala");
+  // Basmala is sourced from the synced KFGQPC words of al-Fatihah 1:1.
+  const { data: fatihaVerse, error: fatihaError } = await sb.from(TABLE)
+    .select("record_key")
+    .eq("resource_group", "quran_core")
+    .eq("resource_id", 1)
+    .eq("record_type", "verse")
+    .eq("record_data->>verse_key", "1:1")
+    .maybeSingle();
+  if (fatihaError || !fatihaVerse) throw new Error("Basmala verse reference is missing");
+  const { data: basmalaRows, error: basmalaError } = await sb.from(TABLE)
+    .select("record_data")
+    .eq("resource_group", "mushafs")
+    .eq("resource_id", 5)
+    .eq("record_type", "mushaf_word")
+    .eq("record_data->>mushaf_id", "5")
+    .eq("record_data->>verse_id", String(fatihaVerse.record_key));
+  if (basmalaError || !basmalaRows?.length) throw new Error("Basmala words are missing from synced Mushaf data");
+  basmalaRows.sort(orderByPosition);
+  const basmala = basmalaRows.map((row: any) => row.record_data.text).filter((text: unknown): text is string => typeof text === "string" && text.length > 0);
+
   return {
     page,
-    lines: buildDisplayLines(verses, page),
+    lines: slots.map((slot) => slot ?? { kind: "empty" }),
     basmala,
     provenance: {
-      label: "مصحف عثمانی حفص KFGQPC — دریافت زنده از Quran Foundation",
-      attribution: "متن و شماره سطرها: Quran Foundation Content API، مصحف KFGQPC Hafs (شناسه ۵). فهرست‌ها: Tanzil.net (CC BY 3.0)",
+      label: "مصحف عثمانی حفص KFGQPC — محتوای همگام‌شده",
+      attribution: "متن، صفحه‌بندی و شماره سطرها: Quran Foundation Content Sync، مصحف KFGQPC Hafs (شناسه ۵). فهرست‌ها: Tanzil.net (CC BY 3.0)",
     },
   };
 }
@@ -220,14 +208,15 @@ Deno.serve(async (req: Request) => {
   const cached = pageCache.get(page);
   if (cached && cached.expiresAt > Date.now()) return json(cached.data, 200, headers);
 
+  const url = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !serviceKey) return json({ error: "Reader server is not configured." }, 503, headers);
   try {
-    const data = await fetchPage(page);
-    // Short in-memory cache only; no Quran text is written to a public file or persistent database.
-    pageCache.set(page, { expiresAt: Date.now() + 30 * 60 * 1000, data });
+    const sb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const data = await getReaderPage(sb, page);
+    pageCache.set(page, { expiresAt: Date.now() + 10 * 60 * 1000, data });
     return json(data, 200, headers);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Mushaf source unavailable";
-    const missingConfig = /missing|must be production|must be prelive/i.test(message);
-    return json({ error: missingConfig ? "Quran Foundation server settings are not configured." : "Quran source is temporarily unavailable." }, missingConfig ? 503 : 502, headers);
+  } catch {
+    return json({ error: "The synced Quran page is unavailable. Please check the content-sync schedule." }, 503, headers);
   }
 });
