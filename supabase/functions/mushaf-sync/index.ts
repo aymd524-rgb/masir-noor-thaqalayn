@@ -121,10 +121,11 @@ async function writeRows(sb: any, rows: any[]) {
 
 async function replaceSnapshot(sb: any, url: string, group: string, resourceId: number) {
   const snapshot = await qfFetch(url);
-  if (!Array.isArray(snapshot.records)) throw new Error("Content Sync snapshot has no records array");
+  if (!Array.isArray(snapshot.records) || snapshot.records.length === 0) throw new Error("Content Sync snapshot has no records");
+  // Validate all snapshot rows before deleting the currently cached resource.
+  const rows = snapshot.records.map((record: any) => recordRow(group, resourceId, record));
   const { error: deleteError } = await sb.from(TABLE).delete().eq("resource_group", group).eq("resource_id", resourceId);
   if (deleteError) throw new Error(`Could not replace synced resource: ${deleteError.message}`);
-  const rows = snapshot.records.map((record: any) => recordRow(group, resourceId, record));
   await writeRows(sb, rows);
 }
 
