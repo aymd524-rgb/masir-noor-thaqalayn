@@ -4,6 +4,17 @@ import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 const RESOURCE_FILTER = "quran_core:1;mushafs:5";
 const SYNC_KEY = RESOURCE_FILTER;
 const TABLE = "qf_content_sync_records";
+function getSupabaseServerKey(): string | null {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    return typeof keys.default === "string" ? keys.default : null;
+  } catch {
+    return null;
+  }
+}
+
 const STATE_TABLE = "qf_content_sync_state";
 let cachedToken: string | null = null;
 let tokenExpiresAt = 0;
@@ -209,7 +220,7 @@ Deno.serve(async (req: Request) => {
   if (req.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Unauthorized", { status: 401 });
 
   const url = Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = getSupabaseServerKey();
   if (!url || !serviceKey) return new Response("Supabase server configuration is missing", { status: 503 });
   try {
     const sb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
