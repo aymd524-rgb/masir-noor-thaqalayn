@@ -1,10 +1,10 @@
-name: Verify and fetch 15-line Mushaf snapshot
+name: Verify 15-line Mushaf source (non-distributing)
 
 on:
   workflow_dispatch:
     inputs:
       full_mushaf:
-        description: Fetch all 604 pages (long-running)
+        description: Fetch all 604 pages for ephemeral validation only
         required: true
         type: boolean
         default: false
@@ -30,7 +30,6 @@ jobs:
           bun-version: latest
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      # Validate the checked-in prototype before replacing it with a selected-page snapshot.
       - name: Run application tests
         run: bun run test
       - name: Fetch selected Mushaf pages
@@ -43,12 +42,7 @@ jobs:
           else
             bun scripts/fetch-mushaf-snapshot.ts "--pages=$MUSHAF_PAGES"
           fi
-      - name: Build application
+      - name: Build application using ephemeral snapshot
         run: bun run build
-      - name: Upload generated snapshot for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: qpc-hafs-mushaf-snapshot
-          path: src/lib/mushaf/data/qpc-hafs-snapshot.ts
-          if-no-files-found: error
-          retention-days: 7
+      - name: Confirm no raw Quran text artifact is published
+        run: echo "Validation finished on the ephemeral runner. Raw Quran text is intentionally not uploaded, packaged, or committed."
