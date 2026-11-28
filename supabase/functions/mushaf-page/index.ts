@@ -22,11 +22,11 @@ type DisplayLine = { kind: "ayah"; words: DisplayWord[] } | { kind: "surah-heade
 type QfWord = { char_type_name: string; text_qpc_hafs?: string; text_uthmani?: string; text?: string; line_number?: number; page_number?: number };
 type QfVerse = { verse_key: string; words: QfWord[] };
 
-const json = (body: unknown, status: number, headers: HeadersInit = {}) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", ...headers },
-  });
+const json = (body: unknown, status: number, headers: HeadersInit = {}) => {
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set("content-type", "application/json; charset=utf-8");
+  return new Response(JSON.stringify(body), { status, headers: responseHeaders });
+};
 
 function cors(origin: string | null): Headers {
   const headers = new Headers({
@@ -107,7 +107,7 @@ async function qfJson(path: string): Promise<any> {
   return await response.json();
 }
 
-function buildDisplayLines(verses: QfVerse[], page: number, basmala: string[]): DisplayLine[] {
+function buildDisplayLines(verses: QfVerse[], page: number): DisplayLine[] {
   const slots: (DisplayLine | null)[] = Array.from({ length: 15 }, () => null);
   for (const verse of verses) {
     const [surah = 0, ayah = 0] = verse.verse_key.split(":").map(Number);
@@ -159,7 +159,6 @@ function buildDisplayLines(verses: QfVerse[], page: number, basmala: string[]): 
       }
     }
   }
-  // Basmala is sent separately and rendered from the source-provided words.
   return slots.map((slot) => slot ?? { kind: "empty" });
 }
 
@@ -190,7 +189,7 @@ async function fetchPage(page: number) {
   if (!verses.length || !basmala.length) throw new Error("Quran Foundation returned an empty page or basmala");
   return {
     page,
-    lines: buildDisplayLines(verses, page, basmala),
+    lines: buildDisplayLines(verses, page),
     basmala,
     provenance: {
       label: "مصحف عثمانی حفص KFGQPC — دریافت زنده از Quran Foundation",
