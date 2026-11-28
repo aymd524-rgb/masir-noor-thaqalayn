@@ -63,7 +63,7 @@ async function getAccessToken(): Promise<string> {
 
 function trustedContentUrl(value: string, contentBase: string): string {
   const base = new URL(contentBase);
-  const candidate = /^https?:\\/\\//i.test(value)
+  const candidate = value.startsWith("https://") || value.startsWith("http://")
     ? new URL(value)
     : new URL(`${contentBase}${value.startsWith("/") ? "" : "/"}${value}`);
   // Do not send OAuth credentials or client identifiers to hosts/paths
