@@ -229,8 +229,11 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ ok: true, ...result, syncedAt: new Date().toISOString() }), {
       headers: { "content-type": "application/json; charset=utf-8" },
     });
-  } catch {
-    // Never return OAuth credentials, tokens, or raw upstream response bodies.
+  } catch (error) {
+    // Log only a safe error category. Never log credentials, tokens, raw upstream bodies,
+    // database messages, or synced Quran content.
+    const errorType = error instanceof Error ? error.name : "UnknownError";
+    console.error("[mushaf-sync] sync failed", { errorType });
     return new Response(JSON.stringify({ ok: false, error: "Quran content sync failed. Check server configuration and sync logs." }), {
       status: 502,
       headers: { "content-type": "application/json; charset=utf-8" },
