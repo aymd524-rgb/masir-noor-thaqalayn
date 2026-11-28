@@ -265,8 +265,11 @@ Deno.serve(async (req: Request) => {
         headers: { "content-type": "application/json; charset=utf-8" },
       });
     } finally {
-      await sb.from("qf_content_sync_stage").delete().eq("sync_run_id", syncRunId);
-      await sb.rpc("qf_release_content_sync_lease", { p_sync_key: SYNC_KEY, p_lock_id: lockId });
+      try {
+        await sb.from("qf_content_sync_stage").delete().eq("sync_run_id", syncRunId);
+      } finally {
+        await sb.rpc("qf_release_content_sync_lease", { p_sync_key: SYNC_KEY, p_lock_id: lockId });
+      }
     }
   } catch (error) {
     // Log only a safe error category. Never log credentials, tokens, raw upstream bodies,
