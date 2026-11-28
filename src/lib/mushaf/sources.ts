@@ -1,12 +1,10 @@
 import { QPC_HAFS_SNAPSHOT } from "./data/qpc-hafs-snapshot";
+import { getSupabase } from "@/lib/backend/supabase";
 import { buildPageLines, type SourceVerse } from "./layout";
 import { LINES_PER_PAGE, clampPage, pageRange } from "./metadata";
-import type { MushafLine, MushafPageData, MushafSource } from "./types";
+import type { MushafLine, MushafSource } from "./types";
 
-/**
- * Demo source: shows the 15-line frame, page/surah/juz navigation from Tanzil metadata,
- * and EMPTY placeholder lines. It never renders verse text.
- */
+/** Text-free demonstration frame. */
 export const demoSource: MushafSource = {
   id: "demo",
   demo: true,
@@ -24,110 +22,78 @@ export const demoSource: MushafSource = {
   },
 };
 
-/** Pages whose verbatim text + line layout are bundled in the app (prototype). */
+/** Public source data is deliberately text-free. */
 export const SNAPSHOT_PAGES = Object.keys(QPC_HAFS_SNAPSHOT.pages).map(Number);
 
 export const QPC_PROVENANCE = {
-  label: "نمونه اولیه — متن از منبع، هنوز با مرجع رسمی تطبیق انسانی نشده",
+  label: "مصحف عثمانی حفص KFGQPC — دریافت زنده از Quran Foundation",
   attribution:
-    "متن عثمانی حفص مجمع ملک فهد (KFGQPC) و شماره سطرها: Quran.com API v4 — قلم: KFGQPC HAFS Uthmanic Script — فهرست‌ها: Tanzil.net (CC BY 3.0)",
+    "متن و شماره سطرها: Quran Foundation Content API، مصحف KFGQPC Hafs (شناسه ۵). فهرست‌ها: Tanzil.net (CC BY 3.0)",
 };
 
-/**
- * Prototype source: pages in SNAPSHOT_PAGES (1–2) show the verbatim KFGQPC Hafs text with
- * the source's own line numbers; every other page falls back to the text-free demo frame.
- */
-export const prototypeSource: MushafSource = {
-  id: "qpc-hafs-prototype",
-  demo: true,
-  name: "نمونه اولیه صفحات ۱ و ۲",
-  attribution: demoSource.attribution,
-  async getPage(page, signal) {
-    const p = clampPage(page);
-    const verses = QPC_HAFS_SNAPSHOT.pages[String(p)];
-    if (!verses) return demoSource.getPage(p, signal);
-    return { page: p, lines: buildPageLines(verses), basmala: QPC_HAFS_SNAPSHOT.basmala, provenance: QPC_PROVENANCE };
-  },
-};
-
-interface V4Word {
+type ApiWord = {
   char_type_name: string;
+  text_qpc_hafs?: string;
   text_uthmani?: string;
   text?: string;
   line_number: number;
-}
-interface V4Verse {
-  verse_key: string;
-  words: V4Word[];
-}
+};
+type ApiVerse = { verse_key: string; words: ApiWord[] };
+type MushafPageResponse = { verses: ApiVerse[]; basmala: string[] };
 
-/**
- * Adapter for a Quran.com API v4–compatible endpoint (verses/by_page with word line numbers).
- * Disabled by default — enable only after the usage licence for the text has been obtained.
- */
-export function quranComV4Source(baseUrl: string): MushafSource {
-  let basmala: Promise<string[]> | null = null;
-  const base = baseUrl.replace(/\/$/, "");
-
-  const fetchJson = async (url: string, signal?: AbortSignal) => {
-    const res = await fetch(url, { signal });
-    if (!res.ok) throw new Error(`Mushaf source responded ${res.status}`);
-    return res.json();
-  };
-
-  const toVerse = (v: V4Verse): SourceVerse => {
-    const [s = 0, a = 0] = v.verse_key.split(":").map(Number);
-    return {
-      surah: s,
-      ayah: a,
-      words: v.words
-        .filter((w) => w.char_type_name === "word" || w.char_type_name === "end")
-        .map((w) => ({
-          text: w.text_uthmani ?? w.text ?? "",
-          kind: w.char_type_name === "end" ? ("end" as const) : ("word" as const),
-          line: w.line_number,
-        })),
-    };
-  };
-
+function toVerse(v: ApiVerse): SourceVerse {
+  const [surah = 0, ayah = 0] = v.verse_key.split(":").map(Number);
   return {
-    id: "quran-com-v4",
-    demo: false,
-    name: "Quran.com API v4",
-    attribution: "متن عثمانی و شماره سطرها: Quran.com API v4 — فهرست‌ها: Tanzil.net (CC BY 3.0)",
-    async getPage(page, signal): Promise<MushafPageData> {
-      const p = clampPage(page);
-      const verses: V4Verse[] = [];
-      let apiPage: number | null = 1;
-      while (apiPage) {
-        const j = await fetchJson(
-          `${base}/verses/by_page/${p}?words=true&word_fields=text_uthmani,line_number&per_page=50&page=${apiPage}`,
-          signal,
-        );
-        verses.push(...(j.verses as V4Verse[]));
-        apiPage = j.pagination?.next_page ?? null;
-      }
-      basmala ??= fetchJson(`${base}/verses/by_key/1:1?words=true&word_fields=text_uthmani`).then((j) =>
-        (j.verse.words as V4Word[]).filter((w) => w.char_type_name === "word").map((w) => w.text_uthmani ?? ""),
-      );
-      return {
-        page: p,
-        lines: buildPageLines(verses.map(toVerse)),
-        basmala: await basmala,
-        provenance: { label: "متن از Quran.com API v4 — هنوز با مرجع رسمی تطبیق انسانی نشده", attribution: "متن عثمانی و شماره سطرها: Quran.com API v4 — فهرست‌ها: Tanzil.net (CC BY 3.0)" },
-      };
-    },
+    surah,
+    ayah,
+    words: v.words
+      .filter((w) => w.char_type_name === "word" || w.char_type_name === "end")
+      .map((w) => ({
+        text: w.text_qpc_hafs ?? w.text_uthmani ?? w.text ?? "",
+        kind: w.char_type_name === "end" ? ("end" as const) : ("word" as const),
+        line: w.line_number,
+      })),
   };
 }
 
-/**
- * Active source. Default is the prototype (real text on pages 1–2 only, demo frame elsewhere). Set VITE_MUSHAF_SOURCE=quran-com-v4 (and optionally
- * VITE_MUSHAF_API_BASE) only once the text licence is in place.
- */
+/** Fetches live page data from our Supabase Edge Function; no Quran text is bundled in the client. */
+export const quranFoundationEdgeSource: MushafSource = {
+  id: "quran-foundation-edge",
+  demo: false,
+  name: "مصحف عثمانی حفص (اتصال سرور)",
+  attribution: QPC_PROVENANCE.attribution,
+  async getPage(page) {
+    const p = clampPage(page);
+    const sb = getSupabase();
+    if (!sb) throw new Error("اتصال سرور مصحف هنوز تنظیم نشده است.");
+    const { data, error } = await sb.functions.invoke("mushaf-page", { body: { page: p } });
+    if (error) throw new Error("دریافت صفحه قرآن از سرور انجام نشد. تنظیمات منبع مصحف را بررسی کنید.");
+    const result = data as MushafPageResponse;
+    if (!result || !Array.isArray(result.verses) || !Array.isArray(result.basmala)) {
+      throw new Error("پاسخ منبع قرآن معتبر نیست.");
+    }
+    return {
+      page: p,
+      lines: buildPageLines(result.verses.map(toVerse)),
+      basmala: result.basmala,
+      provenance: QPC_PROVENANCE,
+    };
+  },
+};
+
+/** Active source. Enable qf-edge only after the Edge Function and server credentials are configured. */
 export function getMushafSource(): MushafSource {
-  const env = import.meta.env;
-  if (env["VITE_MUSHAF_SOURCE"] === "quran-com-v4") {
-    return quranComV4Source(env["VITE_MUSHAF_API_BASE"] || "https://api.quran.com/api/v4");
-  }
+  if (import.meta.env["VITE_MUSHAF_SOURCE"] === "qf-edge") return quranFoundationEdgeSource;
   return prototypeSource;
 }
+
+/** Text-free fallback used until the live server source is enabled. */
+export const prototypeSource: MushafSource = {
+  id: "qpc-hafs-prototype",
+  demo: true,
+  name: "نمونه نمایشی مصحف ۱۵ سطری",
+  attribution: demoSource.attribution,
+  async getPage(page, signal) {
+    return demoSource.getPage(page, signal);
+  },
+};
