@@ -155,7 +155,6 @@ async function getReaderPage(sb: ReturnType<typeof createClient>, page: number) 
     }
   }
 
-  // Basmala is sourced from the synced KFGQPC words of al-Fatihah 1:1.
   const { data: fatihaVerse, error: fatihaError } = await sb.from(TABLE)
     .select("record_key")
     .eq("resource_group", "quran_core")
@@ -173,7 +172,10 @@ async function getReaderPage(sb: ReturnType<typeof createClient>, page: number) 
     .eq("record_data->>verse_id", String(fatihaVerse.record_key));
   if (basmalaError || !basmalaRows?.length) throw new Error("Basmala words are missing from synced Mushaf data");
   basmalaRows.sort(orderByPosition);
-  const basmala = basmalaRows.map((row: any) => row.record_data.text).filter((text: unknown): text is string => typeof text === "string" && text.length > 0);
+  const basmala = basmalaRows
+    .filter((row: any) => row.record_data.char_type_name === "word")
+    .map((row: any) => row.record_data.text)
+    .filter((text: unknown): text is string => typeof text === "string" && text.length > 0);
 
   return {
     page,
