@@ -1,6 +1,5 @@
 import { QPC_HAFS_SNAPSHOT } from "./data/qpc-hafs-snapshot";
 import { getSupabase } from "@/lib/backend/supabase";
-import { buildPageLines, type SourceVerse } from "./layout";
 import { LINES_PER_PAGE, clampPage, pageRange } from "./metadata";
 import type { MushafLine, MushafSource } from "./types";
 
@@ -31,32 +30,14 @@ export const QPC_PROVENANCE = {
     "متن و شماره سطرها: Quran Foundation Content API، مصحف KFGQPC Hafs (شناسه ۵). فهرست‌ها: Tanzil.net (CC BY 3.0)",
 };
 
-type ApiWord = {
-  char_type_name: string;
-  text_qpc_hafs?: string;
-  text_uthmani?: string;
-  text?: string;
-  line_number: number;
+type MushafPageResponse = {
+  page: number;
+  lines: MushafLine[];
+  basmala: string[];
+  provenance?: { label: string; attribution: string };
 };
-type ApiVerse = { verse_key: string; words: ApiWord[] };
-type MushafPageResponse = { verses: ApiVerse[]; basmala: string[] };
 
-function toVerse(v: ApiVerse): SourceVerse {
-  const [surah = 0, ayah = 0] = v.verse_key.split(":").map(Number);
-  return {
-    surah,
-    ayah,
-    words: v.words
-      .filter((w) => w.char_type_name === "word" || w.char_type_name === "end")
-      .map((w) => ({
-        text: w.text_qpc_hafs ?? w.text_uthmani ?? w.text ?? "",
-        kind: w.char_type_name === "end" ? ("end" as const) : ("word" as const),
-        line: w.line_number,
-      })),
-  };
-}
-
-/** Fetches live page data from our Supabase Edge Function; no Quran text is bundled in the client. */
+/** Fetches reader-ready page lines from our Supabase Edge Function; no Quran text is bundled in the client. */
 export const quranFoundationEdgeSource: MushafSource = {
   id: "quran-foundation-edge",
   demo: false,
@@ -69,14 +50,14 @@ export const quranFoundationEdgeSource: MushafSource = {
     const { data, error } = await sb.functions.invoke("mushaf-page", { body: { page: p } });
     if (error) throw new Error("دریافت صفحه قرآن از سرور انجام نشد. تنظیمات منبع مصحف را بررسی کنید.");
     const result = data as MushafPageResponse;
-    if (!result || !Array.isArray(result.verses) || !Array.isArray(result.basmala)) {
+    if (!result || result.page !== p || !Array.isArray(result.lines) || result.lines.length !== 15 || !Array.isArray(result.basmala)) {
       throw new Error("پاسخ منبع قرآن معتبر نیست.");
     }
     return {
       page: p,
-      lines: buildPageLines(result.verses.map(toVerse)),
+      lines: result.lines,
       basmala: result.basmala,
-      provenance: QPC_PROVENANCE,
+      provenance: result.provenance ?? QPC_PROVENANCE,
     };
   },
 };
