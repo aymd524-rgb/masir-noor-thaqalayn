@@ -93,13 +93,19 @@ async function qfFetch(url: string): Promise<any> {
 }
 
 function recordRow(group: string, resourceId: number, record: any) {
-  if (!record || typeof record.record_type !== "string" || record.id === undefined || record.id === null) {
+  const validRecord = record !== null && typeof record === "object" && !Array.isArray(record);
+  const validType = validRecord && typeof record.record_type === "string" && record.record_type.trim().length > 0;
+  const validId = validRecord && (
+    (typeof record.id === "string" && record.id.trim().length > 0)
+    || (typeof record.id === "number" && Number.isSafeInteger(record.id))
+  );
+  if (!validRecord || !validType || !validId) {
     throw new Error("Content Sync snapshot contains an invalid record");
   }
   return {
     resource_group: group,
     resource_id: resourceId,
-    record_type: record.record_type,
+    record_type: record.record_type.trim(),
     record_key: String(record.id),
     record_data: record,
     updated_at: new Date().toISOString(),
