@@ -181,7 +181,7 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
       await renewSyncLease(sb, lockId);
       const group = String(mutation.resource_group ?? "");
       const resourceId = Number(mutation.resource_id);
-      const resourceKey = `${group}:${resourceId`;
+      const resourceKey = `${group}:${resourceId}`;
       const type = String(mutation.type ?? "");
       const expectedResource = (group === "quran_core" && resourceId === 1)
         || (group === "mushafs" && resourceId === 5);
