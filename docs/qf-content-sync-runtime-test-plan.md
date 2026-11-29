@@ -41,5 +41,17 @@ Compare the API response with an authorized reference rendering of Mushaf ID 5:
 - [ ] Confirm unauthorized origins are rejected and allowed app origins can read the page.
 - [ ] Confirm rate-limit behavior under the deployed runtime; the in-memory limiter is best-effort and must not be treated as a durable global limit.
 
+### Known reference anchors (cross-check against the bundled QPC reference snapshot)
+
+These are visual/layout anchors from the independent QPC Hafs reference snapshot, not proof of the live Quran Foundation Content Sync payload. Use them to detect obvious line-placement regressions; final acceptance still requires comparison with an authorized official Mushaf ID 5 rendering.
+
+- Page 1: Al-Fatihah heading on line 1; first ayah words begin on line 2. Basmala is part of Al-Fatihah ayah 1 and must not be duplicated as a separate line.
+- Page 2: Al-Baqarah heading on line 1, basmala on line 2, and first ayah begins on line 3.
+- Page 76: Aal Imran 3:200 ends on line 14; An-Nisa heading may occupy line 15.
+- Page 77: basmala on line 1; An-Nisa 4:1 begins on line 2. Do not duplicate the An-Nisa heading if it is already on page 76.
+- Page 604: the final three surahs begin on lines 3, 7, and 12; their heading/basmala spacing should match the reference layout.
+
+For each anchor, record the returned line kind and first/last verse key, and capture a screenshot of the rendered page. If the official Content Sync metadata or authorized reference differs from this snapshot, follow the official ID 5 reference and update this checklist rather than forcing the heuristic.
+
 ## Production gate
 Do not merge or deploy until the above checks have recorded pass/fail evidence, the official QF payload shape has been verified, and the reader is switched to the server source only after end-to-end page comparison. Production migration and function deployment are separate, explicitly reviewed steps.
