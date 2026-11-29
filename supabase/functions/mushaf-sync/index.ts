@@ -167,7 +167,6 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
     nextUrl = url.toString();
   }
 
-  const snapshotted = new Set<string>();
   let finalSyncToken: string | null = null;
   let syncSequence: number | null = null;
   let applied = 0;
@@ -201,12 +200,12 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
         const snapshotPath = mutation.snapshot_url ?? `/api/v4/resources/snapshots/${group}/${resourceId}`;
         const snapshotUrl = trustedContentUrl(snapshotPath, contentBase);
         await replaceSnapshot(sb, snapshotUrl, group, resourceId, syncRunId, lockId);
-        snapshotted.add(resourceKey);
         refreshed += 1;
         applied += 1;
         continue;
       }
-      if (snapshotted.has(resourceKey)) continue;
+      // Quran Foundation requires applying subsequent mutations after a snapshot.
+      // Snapshots are current at fetch time, not pinned to this sync sequence.
 
       if (type === "RESOURCE_DELETE" || type === "ROW_CREATE" || type === "ROW_UPDATE" || type === "ROW_DELETE") {
         const data = mutation.data ?? null;
