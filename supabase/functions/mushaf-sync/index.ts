@@ -223,14 +223,14 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
   }
 
   if (!finalSyncToken) throw new Error("Content Sync did not return a final sync token");
-  const { error: saveError } = await sb.from(STATE_TABLE).upsert({
-    sync_key: SYNC_KEY,
-    sync_token: finalSyncToken,
-    sync_sequence: Number.isFinite(syncSequence) ? syncSequence : null,
-    last_synced_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "sync_key" });
-  if (saveError) throw new Error(`Could not save Content Sync checkpoint: ${saveError.message}`);
+  const { data: checkpointSaved, error: saveError } = await sb.rpc("qf_save_content_sync_checkpoint", {
+    p_sync_key: SYNC_KEY,
+    p_lock_id: lockId,
+    p_sync_token: finalSyncToken,
+    p_sync_sequence: Number.isFinite(syncSequence) ? syncSequence : null,
+    p_synced_at: new Date().toISOString(),
+  });
+  if (saveError || checkpointSaved !== true) throw new Error("Could not save fenced Content Sync checkpoint");
   return { bootstrap, applied, refreshed };
 }
 
