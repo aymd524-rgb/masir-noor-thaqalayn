@@ -269,10 +269,19 @@ Deno.serve(async (req: Request) => {
         headers: { "content-type": "application/json; charset=utf-8" },
       });
     } finally {
-      try {
-        await sb.from("qf_content_sync_stage").delete().eq("sync_run_id", syncRunId);
-      } finally {
-        await sb.rpc("qf_release_content_sync_lease", { p_sync_key: SYNC_KEY, p_lock_id: lockId });
+      const { error: cleanupError } = await sb.from("qf_content_sync_stage")
+        .delete().eq("sync_run_id", syncRunId);
+      if (cleanupError) {
+        const errorCode = typeof cleanupError.code === "string" ? cleanupError.code : "unknown";
+        console.warn("[mushaf-sync] staging cleanup failed", { errorCode });
+      }
+      const { data: released, error: releaseError } = await sb.rpc(
+        "qf_release_content_sync_lease",
+        { p_sync_key: SYNC_KEY, p_lock_id: lockId },
+      );
+      if (releaseError || released !== true) {
+        const errorCode = typeof releaseError?.code === "string" ? releaseError.code : "lease_not_released";
+        console.warn("[mushaf-sync] lease release failed", { errorCode });
       }
     }
   } catch (error) {
