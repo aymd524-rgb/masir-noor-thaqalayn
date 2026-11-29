@@ -5,11 +5,12 @@ This checklist is for a **disposable Supabase project**, never the production pr
 ## Setup
 - [ ] Create a fresh disposable Supabase project and record its project ref.
 - [ ] Check the branch/project cost before creating it. Do not proceed with nonzero charges without the user's explicit approval.
-- [ ] Apply the four migrations in timestamp order:
+- [ ] Apply the five migrations in timestamp order:
   1. `20261129123000_quran_foundation_content_sync.sql`
   2. `20261129140000_qf_content_sync_atomic_snapshots.sql`
   3. `20261129153000_qf_content_sync_fenced_mutations.sql`
   4. `20261129160000_qf_content_sync_fenced_checkpoint.sql`
+  5. `20261129170000_qf_content_sync_persistent_snapshot_watermarks.sql`
 - [ ] Deploy `mushaf-sync` and `mushaf-page` only to that test project.
 - [ ] Configure QF OAuth credentials and sync secret as server-side function secrets. Never put them in the frontend or logs.
 - [ ] Confirm the QF app is approved for the exact Content Sync resources and intended use before production sync.
@@ -27,6 +28,9 @@ This checklist is for a **disposable Supabase project**, never the production pr
 - [ ] Resource invalidation replaces only that resource atomically.
 - [ ] Incremental create/update/delete and resource-delete mutations are idempotent when replayed before checkpoint.
 - [ ] Snapshot sequence watermark: when a fetched snapshot has `sync_sequence = N`, mutations with `sequence <= N` are not replayed over that snapshot, while mutations with `sequence > N` are applied in ascending sequence order.
+- [ ] Persistent watermark across invocations: fetch a snapshot with `N > sync_until_sequence`, complete/checkpoint the run, then start a separate sync invocation. Confirm changes with sequence `<= N` are still skipped and changes `> N` are applied.
+- [ ] Verify snapshot replacement and its `snapshot_sequence` watermark commit atomically; failed activation must leave both prior rows and prior watermark intact.
+- [ ] Verify `RESOURCE_DELETE` removes the resource's records and persisted watermark in the same fenced transaction.
 - [ ] Reject missing/invalid mutation sequence when a resource snapshot watermark exists; do not advance the checkpoint on ambiguous ordering.
 - [ ] Checkpoint is written only after all pages/mutations complete; simulated error before checkpoint leaves the prior token intact.
 - [ ] `RESOURCE_UPDATE` is treated as a freshness marker without deleting/replacing resource rows.
