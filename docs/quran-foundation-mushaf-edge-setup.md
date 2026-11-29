@@ -27,6 +27,8 @@ Official references:
 
 The reader CSS loads the font from `/fonts/UthmanicHafs.woff2`. This binary is not currently present in the repository; only its license text is present, so the real Mushaf glyph rendering is not yet verified.
 
+Quran Foundation's current Content Sync guide explicitly states that the sync resource does not include font or Mushaf image files. Its guidance allows font files from Quran Foundation API/documented CDN URLs to be cached or bundled only with an active Developer Console account and Quran Foundation credit, subject to the Developer Terms. This project must satisfy those account, attribution, and license conditions before bundling the font.
+
 Before enabling the reader:
 1. Obtain the exact KFGQPC HAFS Uthmanic Script v0.18 font from the official Quran.com font path listed in `public/fonts/UthmanicHafs-LICENSE.txt`:
    `https://quran.com/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2`
@@ -64,7 +66,7 @@ Deploy both functions:
 
 ## First sync and recurring sync
 
-1. Confirm both migrations completed successfully, then deploy `mushaf-sync` and `mushaf-page` after the secrets are set.
+1. Confirm all four migrations completed successfully, then deploy `mushaf-sync` and `mushaf-page` after the secrets are set.
 2. Invoke `mushaf-sync` once with a POST request and `Authorization: Bearer <MUSHAF_SYNC_SECRET>`. It bootstraps the two Content Sync resources and stores the final sync token only after all pages/snapshots finish.
 3. Enable `pg_cron` and `pg_net` in Supabase Extensions.
 4. Store the project URL and the same sync secret in Supabase Vault. Then schedule a daily job (4:00 UTC) using this pattern:
