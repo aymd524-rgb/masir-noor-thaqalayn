@@ -23,6 +23,20 @@ Official references:
 - [Snapshot endpoint](https://api-docs.quran.foundation/docs/content_apis_versioned/4.0.0/resources-snapshot/)
 - [Developer Terms](https://api-docs.quran.foundation/legal/developer-terms/)
 
+## KFGQPC font asset (required)
+
+The reader CSS loads the font from `/fonts/UthmanicHafs.woff2`. This binary is not currently present in the repository; only its license text is present, so the real Mushaf glyph rendering is not yet verified.
+
+Before enabling the reader:
+1. Obtain the exact KFGQPC HAFS Uthmanic Script v0.18 font from the official Quran.com font path listed in `public/fonts/UthmanicHafs-LICENSE.txt`:
+   `https://quran.com/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2`
+2. Place the unmodified file at `public/fonts/UthmanicHafs.woff2`.
+3. Keep the accompanying `public/fonts/UthmanicHafs-LICENSE.txt` with it. The license permits use/copy/distribution only under its stated conditions; do not modify or sell the font.
+4. Verify the file is tracked in Git, included in the production build, served at `/fonts/UthmanicHafs.woff2` with HTTP 200, and loaded in the browser's Font panel.
+5. Compare actual glyphs and ayah-end markers against an authorized KFGQPC Hafs 15-line mushaf before release.
+
+Do not substitute a font from an unverified third-party repository or publish the reader as a verified Mushaf until this is complete.
+
 ## Supabase setup
 
 Apply **all four migrations in timestamp order** before deploying the functions:
