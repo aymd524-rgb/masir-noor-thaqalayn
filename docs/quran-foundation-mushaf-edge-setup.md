@@ -27,7 +27,7 @@ Official references:
 
 The reader CSS loads the font from `/fonts/UthmanicHafs.woff2`. This binary is not currently present in the repository; only its license text is present, so the real Mushaf glyph rendering is not yet verified.
 
-Quran Foundation's current Content Sync guide explicitly states that the sync resource does not include font or Mushaf image files. Its guidance allows font files from Quran Foundation API/documented CDN URLs to be cached or bundled only with an active Developer Console account and Quran Foundation credit, subject to the Developer Terms. This project must satisfy those account, attribution, and license conditions before bundling the font.
+Quran Foundation's current Content Sync guide explicitly states that the sync resource does not include font or Mushaf image files. The official FAQ and Developer Terms allow font files obtained from Quran Foundation APIs or documented CDN URLs to be cached or bundled only if the app maintains an active Developer Console account and credits Quran Foundation somewhere reasonably accessible. The font may be distributed only as an integrated part of the application; do not expose it through this project's own API, as a separate asset package, or as a standalone download. The project must satisfy these account, attribution, and license conditions before bundling the font.
 
 Before enabling the reader:
 1. Obtain the exact KFGQPC HAFS Uthmanic Script v0.18 font from the official Quran.com font path listed in `public/fonts/UthmanicHafs-LICENSE.txt`:
