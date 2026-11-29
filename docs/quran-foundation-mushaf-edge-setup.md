@@ -25,13 +25,13 @@ Official references:
 
 ## Supabase setup
 
-Apply **all three migrations in timestamp order** before deploying the functions:
+Apply **all four migrations in timestamp order** before deploying the functions:
 
 1. `20261129123000_quran_foundation_content_sync.sql` — creates the private Content Sync state and record tables.
 2. `20261129140000_qf_content_sync_atomic_snapshots.sql` — adds the staging table, lease/lock RPCs, and atomic snapshot activation RPC.
-3. `20261129153000_qf_content_sync_fenced_mutations.sql` — makes incremental row/resource mutations validate and lock the current lease in the same database transaction as each mutation.
+3. `20261129153000_qf_content_sync_fenced_mutations.sql` — makes incremental row/resource mutations validate and lock the current lease in the same database transaction as each mutation.\n4. `20261129160000_qf_content_sync_fenced_checkpoint.sql` — validates the lease in the same transaction that saves the sync token/checkpoint.
 
-The second and third migrations are required by `mushaf-sync`. The third prevents an invocation whose lease expired from applying an incremental mutation after another run has acquired the lock. The tables have RLS enabled and no client-role policies; only the server-side secret key can access them.
+The second through fourth migrations are required by `mushaf-sync`. The third prevents an invocation whose lease expired from applying an incremental mutation after another run has acquired the lock. The fourth prevents a stale invocation from overwriting the checkpoint after its lease expires. The tables have RLS enabled and no client-role policies; only the server-side secret key can access them.
 
 Set these Edge Function secrets in Supabase Dashboard > Edge Functions > Secrets (never in frontend variables, GitHub files, or chat):
 
