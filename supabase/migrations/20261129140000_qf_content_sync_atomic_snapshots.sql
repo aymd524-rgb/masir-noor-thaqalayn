@@ -76,6 +76,7 @@ begin
   select * into v_state from public.qf_content_sync_state
     where sync_key = p_sync_key for update;
   if not found or v_state.lock_id is distinct from p_lock_id
+     or v_state.lock_expires_at is null
      or v_state.lock_expires_at <= now() then
     raise exception 'Content Sync lease invalid';
   end if;
