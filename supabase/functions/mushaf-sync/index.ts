@@ -143,6 +143,7 @@ async function replaceSnapshot(sb: any, url: string, group: string, resourceId: 
   const { data, error } = await sb.rpc("qf_activate_content_sync_snapshot", {
     p_sync_key: SYNC_KEY, p_lock_id: lockId, p_sync_run_id: syncRunId,
     p_resource_group: group, p_resource_id: resourceId,
+    p_snapshot_sequence: snapshot.sync_sequence,
   });
   if (error || data !== true) throw new Error("Could not atomically activate Quran snapshot");
   return snapshot.sync_sequence as number;
@@ -173,9 +174,17 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
 
   let finalSyncToken: string | null = null;
   let syncSequence: number | null = null;
-  // Snapshots are current-at-fetch and may include changes newer than this sync run's upper bound.
-  // Track each resource's snapshot watermark to avoid replaying older mutations over newer rows.
+  // Persisted per-resource snapshot watermarks survive across sync runs. Snapshots can
+  // be ahead of this run's sync_until_sequence, so later runs must also skip covered changes.
+  const { data: watermarkRows, error: watermarkError } = await sb.from("qf_content_sync_resource_state")
+    .select("resource_group,resource_id,snapshot_sequence");
+  if (watermarkError) throw new Error("Could not read Content Sync resource watermarks");
   const snapshotWatermarks = new Map<string, number>();
+  for (const row of watermarkRows ?? []) {
+    if (Number.isSafeInteger(row.snapshot_sequence) && row.snapshot_sequence >= 0) {
+      snapshotWatermarks.set(`${row.resource_group}:${Number(row.resource_id)}`, Number(row.snapshot_sequence));
+    }
+  }
   let applied = 0;
   let refreshed = 0;
   for (let pageCount = 0; pageCount < 100; pageCount += 1) {
@@ -212,8 +221,7 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
         applied += 1;
         continue;
       }
-      // Snapshots are current-at-fetch and may already include mutations returned by this sync.
-      // Skip only mutations at or below that snapshot's sequence; apply newer ones normally.
+      // Skip mutations already represented in the persisted snapshot, including on later runs.
       const snapshotSequence = snapshotWatermarks.get(resourceKey);
       if (snapshotSequence !== undefined) {
         const mutationSequence = mutation.sequence;
@@ -241,6 +249,7 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
           p_record_data: data,
         });
         if (error) throw new Error("Could not apply fenced Content Sync mutation");
+        if (type === "RESOURCE_DELETE") snapshotWatermarks.delete(resourceKey);
         applied += 1;
       }
     }
