@@ -168,7 +168,7 @@
 @font-face {
   font-family: "Mushaf Uthmani";
   src: url("/fonts/UthmanicHafs.woff2") format("woff2");
-  font-display: block;
+  font-display: swap;
 }
 
 @layer base {
