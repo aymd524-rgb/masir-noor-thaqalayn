@@ -4,6 +4,7 @@ This checklist is for a **disposable Supabase project**, never the production pr
 
 ## Setup
 - [ ] Create a fresh disposable Supabase project and record its project ref.
+- [ ] Check the branch/project cost before creating it. Do not proceed with nonzero charges without the user's explicit approval.
 - [ ] Apply the four migrations in timestamp order:
   1. `20261129123000_quran_foundation_content_sync.sql`
   2. `20261129140000_qf_content_sync_atomic_snapshots.sql`
@@ -12,6 +13,7 @@ This checklist is for a **disposable Supabase project**, never the production pr
 - [ ] Deploy `mushaf-sync` and `mushaf-page` only to that test project.
 - [ ] Configure QF OAuth credentials and sync secret as server-side function secrets. Never put them in the frontend or logs.
 - [ ] Confirm the QF app is approved for the exact Content Sync resources and intended use before production sync.
+- [ ] Use the matching QF environment and credentials for every sync and snapshot URL. Prelive's Quran dataset is limited to Al-Fatihah and Al-Baqarah; a prelive smoke test does **not** validate the complete Quran or 604-page Mushaf. Full-corpus validation requires approved production Content Sync access.
 
 ## Sync / lease tests
 - [ ] First bootstrap completes and returns a final sync token.
@@ -25,6 +27,7 @@ This checklist is for a **disposable Supabase project**, never the production pr
 - [ ] Resource invalidation replaces only that resource atomically.
 - [ ] Incremental create/update/delete and resource-delete mutations are idempotent when replayed before checkpoint.
 - [ ] Checkpoint is written only after all pages/mutations complete; simulated error before checkpoint leaves the prior token intact.
+- [ ] `RESOURCE_UPDATE` is treated as a freshness marker without deleting/replacing resource rows.
 - [ ] Cleanup failure is observable in test logs without exposing credentials, token values, or Quran text.
 
 ## Reader validation
