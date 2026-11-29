@@ -41,14 +41,14 @@ Do not substitute a font from an unverified third-party repository or publish th
 
 ## Supabase setup
 
-Apply **all four migrations in timestamp order** before deploying the functions:
+Apply **all five migrations in timestamp order** before deploying the functions:
 
 1. `20261129123000_quran_foundation_content_sync.sql` — creates the private Content Sync state and record tables.
 2. `20261129140000_qf_content_sync_atomic_snapshots.sql` — adds the staging table, lease/lock RPCs, and atomic snapshot activation RPC.
 3. `20261129153000_qf_content_sync_fenced_mutations.sql` — makes incremental row/resource mutations validate and lock the current lease in the same database transaction as each mutation.
-4. `20261129160000_qf_content_sync_fenced_checkpoint.sql` — validates the lease in the same transaction that saves the sync token/checkpoint.
+4. `20261129160000_qf_content_sync_fenced_checkpoint.sql` — validates the lease in the same transaction that saves the sync token/checkpoint.\n5. `20261129170000_qf_content_sync_persistent_snapshot_watermarks.sql` — persists each resource snapshot's sequence watermark atomically with activation, so later sync invocations do not replay mutations already represented by the snapshot.
 
-The second through fourth migrations are required by `mushaf-sync`. The third prevents an invocation whose lease expired from applying an incremental mutation after another run has acquired the lock. The fourth prevents a stale invocation from overwriting the checkpoint after its lease expires. The tables have RLS enabled and no client-role policies; only the server-side secret key can access them.
+The second through fifth migrations are required by `mushaf-sync`. The third prevents an invocation whose lease expired from applying an incremental mutation after another run has acquired the lock. The fourth prevents a stale invocation from overwriting the checkpoint after its lease expires. The fifth stores snapshot watermarks across invocations and clears them atomically when a resource is deleted. The tables have RLS enabled and no client-role policies; only the server-side secret key can access them.
 
 Set these Edge Function secrets in Supabase Dashboard > Edge Functions > Secrets (never in frontend variables, GitHub files, or chat):
 
@@ -66,7 +66,7 @@ Deploy both functions:
 
 ## First sync and recurring sync
 
-1. Confirm all four migrations completed successfully, then deploy `mushaf-sync` and `mushaf-page` after the secrets are set.
+1. Confirm all five migrations completed successfully, then deploy `mushaf-sync` and `mushaf-page` after the secrets are set.
 2. Invoke `mushaf-sync` once with a POST request and `Authorization: Bearer <MUSHAF_SYNC_SECRET>`. It bootstraps the two Content Sync resources and stores the final sync token only after all pages/snapshots finish.
 3. Enable `pg_cron` and `pg_net` in Supabase Extensions.
 4. Store the project URL and the same sync secret in Supabase Vault. Then schedule a daily job (4:00 UTC) using this pattern:
