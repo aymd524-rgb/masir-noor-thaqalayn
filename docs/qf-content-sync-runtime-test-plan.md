@@ -28,6 +28,7 @@ This checklist is for a **disposable Supabase project**, never the production pr
 - [ ] Incremental create/update/delete and resource-delete mutations are idempotent when replayed before checkpoint.
 - [ ] Checkpoint is written only after all pages/mutations complete; simulated error before checkpoint leaves the prior token intact.
 - [ ] `RESOURCE_UPDATE` is treated as a freshness marker without deleting/replacing resource rows.
+- [ ] Unexpected resource group/ID and unknown mutation type fail the run without advancing the checkpoint.
 - [ ] Cleanup failure is observable in test logs without exposing credentials, token values, or Quran text.
 
 ## Reader validation
