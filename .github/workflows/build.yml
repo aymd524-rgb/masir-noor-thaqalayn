@@ -2,7 +2,7 @@ name: Build check
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/qf-edge-mushaf-source-2026-11-29]
   pull_request:
     branches: [main, fix/combined-auth-contact-privacy-2026-11-19]
 
