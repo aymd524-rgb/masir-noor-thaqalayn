@@ -190,32 +190,24 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
       }
       if (snapshotted.has(resourceKey)) continue;
 
-      if (type === "RESOURCE_DELETE") {
-        const { error } = await sb.from(TABLE).delete().eq("resource_group", group).eq("resource_id", resourceId);
-        if (error) throw new Error(`Could not delete synced resource: ${error.message}`);
-        applied += 1;
-      } else if (type === "ROW_CREATE" || type === "ROW_UPDATE") {
-        const data = mutation.data;
-        const recordType = mutation.record_type ?? data?.record_type;
-        const recordKey = mutation.record_key ?? data?.id;
-        if (!data || !recordType || recordKey === undefined || recordKey === null) throw new Error("Invalid Content Sync row mutation");
-        const { error } = await sb.from(TABLE).upsert({
-          resource_group: group,
-          resource_id: resourceId,
-          record_type: String(recordType),
-          record_key: String(recordKey),
-          record_data: data,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: "resource_group,resource_id,record_type,record_key" });
-        if (error) throw new Error(`Could not apply synced row: ${error.message}`);
-        applied += 1;
-      } else if (type === "ROW_DELETE") {
-        const { error } = await sb.from(TABLE).delete()
-          .eq("resource_group", group)
-          .eq("resource_id", resourceId)
-          .eq("record_type", String(mutation.record_type ?? ""))
-          .eq("record_key", String(mutation.record_key ?? ""));
-        if (error) throw new Error(`Could not delete synced row: ${error.message}`);
+      if (type === "RESOURCE_DELETE" || type === "ROW_CREATE" || type === "ROW_UPDATE" || type === "ROW_DELETE") {
+        const data = mutation.data ?? null;
+        const recordType = mutation.record_type ?? data?.record_type ?? null;
+        const recordKey = mutation.record_key ?? data?.id ?? null;
+        if ((type === "ROW_CREATE" || type === "ROW_UPDATE") && (!data || !recordType || recordKey === null || recordKey === undefined)) {
+          throw new Error("Invalid Content Sync row mutation");
+        }
+        const { error } = await sb.rpc("qf_apply_content_sync_mutation", {
+          p_sync_key: SYNC_KEY,
+          p_lock_id: lockId,
+          p_resource_group: group,
+          p_resource_id: resourceId,
+          p_mutation_type: type,
+          p_record_type: recordType === null ? null : String(recordType),
+          p_record_key: recordKey === null ? null : String(recordKey),
+          p_record_data: data,
+        });
+        if (error) throw new Error("Could not apply fenced Content Sync mutation");
         applied += 1;
       }
     }
