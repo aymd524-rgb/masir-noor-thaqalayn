@@ -131,11 +131,12 @@ async function writeStageRows(sb: any, rows: any[], syncRunId: string, lockId: s
   }
 }
 
-async function replaceSnapshot(sb: any, url: string, group: string, resourceId: number, syncRunId: string, lockId: string) {
+async function replaceSnapshot(sb: any, url: string, group: string, resourceId: number, syncRunId: string, lockId: string): Promise<number> {
   const snapshot = await qfFetch(url);
   if (!Array.isArray(snapshot.records) || snapshot.records.length === 0) throw new Error("Content Sync snapshot has no records");
   if (!Number.isSafeInteger(snapshot.sync_sequence) || snapshot.sync_sequence < 0) {
     throw new Error("Content Sync snapshot has an invalid sequence watermark");
+  }
   const rows = snapshot.records.map((record: any) => recordRow(group, resourceId, record));
   await writeStageRows(sb, rows, syncRunId, lockId);
   await renewSyncLease(sb, lockId);
