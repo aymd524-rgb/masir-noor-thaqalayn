@@ -181,9 +181,21 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
       await renewSyncLease(sb, lockId);
       const group = String(mutation.resource_group ?? "");
       const resourceId = Number(mutation.resource_id);
-      const resourceKey = `${group}:${resourceId}`;
+      const resourceKey = `${group}:${resourceId`;
       const type = String(mutation.type ?? "");
-      if (!group || !Number.isInteger(resourceId)) continue;
+      const expectedResource = (group === "quran_core" && resourceId === 1)
+        || (group === "mushafs" && resourceId === 5);
+      if (!expectedResource) throw new Error("Content Sync returned an unexpected resource");
+      const supportedTypes = new Set([
+        "RESOURCE_CREATE", "RESOURCE_INVALIDATE", "RESOURCE_DELETE", "RESOURCE_UPDATE",
+        "ROW_CREATE", "ROW_UPDATE", "ROW_DELETE",
+      ]);
+      if (!supportedTypes.has(type)) throw new Error("Content Sync returned an unsupported mutation type");
+
+      if (type === "RESOURCE_UPDATE") {
+        refreshed += 1;
+        continue;
+      }
 
       if (type === "RESOURCE_CREATE" || type === "RESOURCE_INVALIDATE") {
         const snapshotPath = mutation.snapshot_url ?? `/api/v4/resources/snapshots/${group}/${resourceId}`;
