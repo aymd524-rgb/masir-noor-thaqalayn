@@ -26,6 +26,8 @@ This checklist is for a **disposable Supabase project**, never the production pr
 - [ ] Snapshot containing malformed records is rejected before activation.
 - [ ] Resource invalidation replaces only that resource atomically.
 - [ ] Incremental create/update/delete and resource-delete mutations are idempotent when replayed before checkpoint.
+- [ ] Snapshot sequence watermark: when a fetched snapshot has `sync_sequence = N`, mutations with `sequence <= N` are not replayed over that snapshot, while mutations with `sequence > N` are applied in ascending sequence order.
+- [ ] Reject missing/invalid mutation sequence when a resource snapshot watermark exists; do not advance the checkpoint on ambiguous ordering.
 - [ ] Checkpoint is written only after all pages/mutations complete; simulated error before checkpoint leaves the prior token intact.
 - [ ] `RESOURCE_UPDATE` is treated as a freshness marker without deleting/replacing resource rows.
 - [ ] Unexpected resource group/ID and unknown mutation type fail the run without advancing the checkpoint.
