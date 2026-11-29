@@ -134,6 +134,8 @@ async function writeStageRows(sb: any, rows: any[], syncRunId: string, lockId: s
 async function replaceSnapshot(sb: any, url: string, group: string, resourceId: number, syncRunId: string, lockId: string) {
   const snapshot = await qfFetch(url);
   if (!Array.isArray(snapshot.records) || snapshot.records.length === 0) throw new Error("Content Sync snapshot has no records");
+  if (!Number.isSafeInteger(snapshot.sync_sequence) || snapshot.sync_sequence < 0) {
+    throw new Error("Content Sync snapshot has an invalid sequence watermark");
   const rows = snapshot.records.map((record: any) => recordRow(group, resourceId, record));
   await writeStageRows(sb, rows, syncRunId, lockId);
   await renewSyncLease(sb, lockId);
@@ -142,6 +144,7 @@ async function replaceSnapshot(sb: any, url: string, group: string, resourceId: 
     p_resource_group: group, p_resource_id: resourceId,
   });
   if (error || data !== true) throw new Error("Could not atomically activate Quran snapshot");
+  return snapshot.sync_sequence as number;
 }
 
 async function syncResource(sb: any, lockId: string, syncRunId: string) {
@@ -169,6 +172,9 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
 
   let finalSyncToken: string | null = null;
   let syncSequence: number | null = null;
+  // Snapshots are current-at-fetch and may include changes newer than this sync run's upper bound.
+  // Track each resource's snapshot watermark to avoid replaying older mutations over newer rows.
+  const snapshotWatermarks = new Map<string, number>();
   let applied = 0;
   let refreshed = 0;
   for (let pageCount = 0; pageCount < 100; pageCount += 1) {
@@ -199,13 +205,22 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
       if (type === "RESOURCE_CREATE" || type === "RESOURCE_INVALIDATE") {
         const snapshotPath = mutation.snapshot_url ?? `/api/v4/resources/snapshots/${group}/${resourceId}`;
         const snapshotUrl = trustedContentUrl(snapshotPath, contentBase);
-        await replaceSnapshot(sb, snapshotUrl, group, resourceId, syncRunId, lockId);
+        const snapshotSequence = await replaceSnapshot(sb, snapshotUrl, group, resourceId, syncRunId, lockId);
+        snapshotWatermarks.set(resourceKey, snapshotSequence);
         refreshed += 1;
         applied += 1;
         continue;
       }
-      // Quran Foundation requires applying subsequent mutations after a snapshot.
-      // Snapshots are current at fetch time, not pinned to this sync sequence.
+      // Snapshots are current-at-fetch and may already include mutations returned by this sync.
+      // Skip only mutations at or below that snapshot's sequence; apply newer ones normally.
+      const snapshotSequence = snapshotWatermarks.get(resourceKey);
+      if (snapshotSequence !== undefined) {
+        const mutationSequence = mutation.sequence;
+        if (!Number.isSafeInteger(mutationSequence) || mutationSequence < 0) {
+          throw new Error("Content Sync mutation has an invalid sequence");
+        }
+        if (mutationSequence <= snapshotSequence) continue;
+      }
 
       if (type === "RESOURCE_DELETE" || type === "ROW_CREATE" || type === "ROW_UPDATE" || type === "ROW_DELETE") {
         const data = mutation.data ?? null;
