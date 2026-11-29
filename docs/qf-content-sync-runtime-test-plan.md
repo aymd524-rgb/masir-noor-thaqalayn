@@ -33,6 +33,8 @@ This checklist is for a **disposable Supabase project**, never the production pr
 
 ## Reader validation
 Compare the API response with an authorized reference rendering of Mushaf ID 5:
+- [ ] Confirm `public/fonts/UthmanicHafs.woff2` is present in the repository/build output (the CSS declares this exact path), the deployed font request returns HTTP 200, and the browser reports the font loaded; CI currently does not catch a missing font asset.
+- [ ] Confirm the font's embedded/adjacent license is shipped and the file is unmodified.
 - [ ] Pages 1, 2, 76, 77, and 604.
 - [ ] Verify actual `mushaf` metadata `lines_per_page` and chapter `bismillah_pre`.
 - [ ] Verify word records' `page_number`, `line_number`, `position_in_page`, `position_in_line`, `verse_id`, and `char_type_name` fields.
