@@ -13,6 +13,9 @@ const originList = (Deno.env.get("MUSHAF_ALLOWED_ORIGINS") ?? DEFAULT_ORIGINS.jo
   .map((origin) => origin.trim())
   .filter(Boolean);
 const rateLimits = new Map<string, { startedAt: number; count: number }>();
+const MAX_RATE_LIMIT_KEYS = 4096;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+let lastRateLimitSweep = 0;
 const pageCache = new Map<number, { expiresAt: number; data: unknown }>();
 const SYNC_KEY = "quran_core:1;mushafs:5";
 const TABLE = "qf_content_sync_records";
@@ -50,8 +53,22 @@ function cors(origin: string | null): Headers {
 
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
+
+  // Bound memory use when requests arrive with many distinct (or spoofed) IP keys.
+  // Expired entries are swept periodically; the map is capped even between sweeps.
+  if (now - lastRateLimitSweep >= RATE_LIMIT_WINDOW_MS) {
+    for (const [key, entry] of rateLimits) {
+      if (now - entry.startedAt >= RATE_LIMIT_WINDOW_MS) rateLimits.delete(key);
+    }
+    lastRateLimitSweep = now;
+  }
+  if (!rateLimits.has(ip) && rateLimits.size >= MAX_RATE_LIMIT_KEYS) {
+    const oldestKey = rateLimits.keys().next().value;
+    if (oldestKey !== undefined) rateLimits.delete(oldestKey);
+  }
+
   const current = rateLimits.get(ip);
-  if (!current || now - current.startedAt >= 60_000) {
+  if (!current || now - current.startedAt >= RATE_LIMIT_WINDOW_MS) {
     rateLimits.set(ip, { startedAt: now, count: 1 });
     return true;
   }
