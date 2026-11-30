@@ -20,6 +20,9 @@ Deno.test("rejects foreign origins, HTTP, and paths outside the content API", ()
     "http://apis.quran.foundation/content/api/v4/resources/sync",
     "https://apis.quran.foundation/content-evil/api/v4/resources/sync",
     "https://apis.quran.foundation/oauth2/token",
+    "https://apis.quran.foundation/content/../oauth2/token",
+    "https://apis.quran.foundation/content/%2e%2e/oauth2/token",
+    "javascript:alert(1)",
   ]) {
     assert.throws(() => trustedContentUrl(value, base), Error);
   }
