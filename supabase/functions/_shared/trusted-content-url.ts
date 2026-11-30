@@ -7,6 +7,7 @@ export function trustedContentUrl(value: string, contentBase: string): string {
   // Do not send OAuth credentials or client identifiers to hosts/paths
   // supplied by upstream pagination or snapshot metadata.
   if (candidate.protocol !== "https:" || candidate.origin !== base.origin
+    || candidate.username !== "" || candidate.password !== ""
     || !candidate.pathname.startsWith(`${base.pathname}/`)) {
     throw new Error("Quran Foundation returned an untrusted content URL");
   }
