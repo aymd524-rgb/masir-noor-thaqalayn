@@ -163,11 +163,12 @@
   --mushaf-ink: oklch(0.95 0.02 88);
 }
 
-/* KFGQPC HAFS Uthmanic Script v0.18 (King Fahd Complex), self-hosted unmodified with its licence
-   at /public/fonts/UthmanicHafs-LICENSE.txt. Amiri Quran is only a fallback. */
+/* KFGQPC QPC Hafs / Uthmanic Hafs v18.
+   Use the official Quran Foundation font CDN documented for Mushaf ID 5.
+   The adjacent KFGQPC license text is retained in public/fonts; Amiri Quran is fallback only. */
 @font-face {
   font-family: "Mushaf Uthmani";
-  src: url("/fonts/UthmanicHafs.woff2") format("woff2");
+  src: url("https://verses.quran.foundation/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2") format("woff2");
   font-display: swap;
 }
 
