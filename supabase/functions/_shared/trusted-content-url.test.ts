@@ -1,10 +1,10 @@
-import { assertEquals, assertThrows } from "node:assert/strict";
+import { strict as assert } from "node:assert";
 import { trustedContentUrl } from "./trusted-content-url.ts";
 
 const base = "https://apis.quran.foundation/content";
 
 Deno.test("accepts relative and same-origin HTTPS Content Sync URLs", () => {
-  assertEquals(
+  assert.equal(
     trustedContentUrl("/api/v4/resources/sync?cursor=abc", base),
     "https://apis.quran.foundation/content/api/v4/resources/sync?cursor=abc",
   );
@@ -21,7 +21,7 @@ Deno.test("rejects foreign origins, HTTP, and paths outside the content API", ()
     "https://apis.quran.foundation/content-evil/api/v4/resources/sync",
     "https://apis.quran.foundation/oauth2/token",
   ]) {
-    assertThrows(() => trustedContentUrl(value, base), Error);
+    assert.throws(() => trustedContentUrl(value, base), Error);
   }
 });
 
