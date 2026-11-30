@@ -23,21 +23,21 @@ Official references:
 - [Snapshot endpoint](https://api-docs.quran.foundation/docs/content_apis_versioned/4.0.0/resources-snapshot/)
 - [Developer Terms](https://api-docs.quran.foundation/legal/developer-terms/)
 
-## KFGQPC font asset (required)
+## KFGQPC font rendering (required)
 
-The reader CSS loads the font from `/fonts/UthmanicHafs.woff2`. This binary is not currently present in the repository; only its license text is present, so the real Mushaf glyph rendering is not yet verified.
+The reader uses the QPC Hafs / KFGQPC Uthmanic Hafs v18 font for Mushaf ID 5. The official Quran Foundation font-rendering documentation provides this CDN asset:
 
-Quran Foundation's current Content Sync guide explicitly states that the sync resource does not include font or Mushaf image files. The official FAQ and Developer Terms allow font files obtained from Quran Foundation APIs or documented CDN URLs to be cached or bundled only if the app maintains an active Developer Console account and credits Quran Foundation somewhere reasonably accessible. The font may be distributed only as an integrated part of the application; do not expose it through this project's own API, as a separate asset package, or as a standalone download. The project must satisfy these account, attribution, and license conditions before bundling the font.
+`https://verses.quran.foundation/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2`
 
-Before enabling the reader:
-1. Obtain the exact KFGQPC HAFS Uthmanic Script v0.18 font from the official Quran.com font path listed in `public/fonts/UthmanicHafs-LICENSE.txt`:
-   `https://quran.com/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2`
-2. Place the unmodified file at `public/fonts/UthmanicHafs.woff2`.
-3. Keep the accompanying `public/fonts/UthmanicHafs-LICENSE.txt` with it. The license permits use/copy/distribution only under its stated conditions; do not modify or sell the font.
-4. Verify the file is tracked in Git, included in the production build, served at `/fonts/UthmanicHafs.woff2` with HTTP 200, and loaded in the browser's Font panel.
-5. Compare actual glyphs and ayah-end markers against an authorized KFGQPC Hafs 15-line mushaf before release.
+The stylesheet now loads that documented URL directly with `font-display: swap`; it no longer references a missing local `public/fonts/UthmanicHafs.woff2` binary. The app retains the adjacent KFGQPC license text at `public/fonts/UthmanicHafs-LICENSE.txt`. Amiri Quran remains a fallback only and is not proof of KFGQPC rendering.
 
-Do not substitute a font from an unverified third-party repository or publish the reader as a verified Mushaf until this is complete.
+Before release:
+1. Confirm the official CDN request returns HTTP 200 from the deployed site and the browser reports `Mushaf Uthmani` loaded.
+2. Visually compare glyphs and page anchors against an authorized reference for Mushaf ID 5.
+3. Confirm the KFGQPC license text is included and comply with the font license and Quran Foundation attribution/developer-account terms applicable to the app.
+4. Treat the CDN as an external runtime dependency; a green build alone does not confirm the font can be fetched.
+
+
 
 ## Supabase setup
 
