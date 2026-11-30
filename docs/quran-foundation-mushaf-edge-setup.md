@@ -7,7 +7,7 @@ The public reader must not bundle raw Quran text in the Git repository or return
 The sync filter is `quran_core:1;mushafs:5`:
 
 - `quran_core:1` — canonical verse/word and navigation records.
-- `mushafs:5` — KFGQPC Hafs Mushaf layout, positioned words, and page boundaries (604-page edition).
+- `mushafs:5` — KFGQPC Hafs Mushaf layout, positioned words, and page boundaries (604-page edition). Quran Foundation's ID table distinguishes this from `mushafs:4` (Uthmani Hafs); this project intentionally uses ID 5 for the KFGQPC edition.
 
 The `mushaf-sync` function handles initial snapshots and incremental mutations. It stores the private sync token in Supabase and applies snapshot replacement, row upserts, and row deletions. The `mushaf-page` function reads only the stored Content Sync records; it does not call the ordinary by-page API.
 
@@ -46,7 +46,8 @@ Apply **all five migrations in timestamp order** before deploying the functions:
 1. `20261129123000_quran_foundation_content_sync.sql` — creates the private Content Sync state and record tables.
 2. `20261129140000_qf_content_sync_atomic_snapshots.sql` — adds the staging table, lease/lock RPCs, and atomic snapshot activation RPC.
 3. `20261129153000_qf_content_sync_fenced_mutations.sql` — makes incremental row/resource mutations validate and lock the current lease in the same database transaction as each mutation.
-4. `20261129160000_qf_content_sync_fenced_checkpoint.sql` — validates the lease in the same transaction that saves the sync token/checkpoint.\n5. `20261129170000_qf_content_sync_persistent_snapshot_watermarks.sql` — persists each resource snapshot's sequence watermark atomically with activation, so later sync invocations do not replay mutations already represented by the snapshot.
+4. `20261129160000_qf_content_sync_fenced_checkpoint.sql` — validates the lease in the same transaction that saves the sync token/checkpoint.
+5. `20261129170000_qf_content_sync_persistent_snapshot_watermarks.sql` — persists each resource snapshot's sequence watermark atomically with activation, so later sync invocations do not replay mutations already represented by the snapshot.
 
 The second through fifth migrations are required by `mushaf-sync`. The third prevents an invocation whose lease expired from applying an incremental mutation after another run has acquired the lock. The fourth prevents a stale invocation from overwriting the checkpoint after its lease expires. The fifth stores snapshot watermarks across invocations and clears them atomically when a resource is deleted. The tables have RLS enabled and no client-role policies; only the server-side secret key can access them.
 
