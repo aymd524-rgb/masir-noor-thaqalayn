@@ -8,7 +8,7 @@ Deno.test("accepts relative and same-origin HTTPS Content Sync URLs", () => {
     trustedContentUrl("/api/v4/resources/sync?cursor=abc", base),
     "https://apis.quran.foundation/content/api/v4/resources/sync?cursor=abc",
   );
-  assertEquals(
+  assert.equal(
     trustedContentUrl("https://apis.quran.foundation/content/api/v4/resources/snapshots/mushafs/5", base),
     "https://apis.quran.foundation/content/api/v4/resources/snapshots/mushafs/5",
   );
@@ -26,7 +26,7 @@ Deno.test("rejects foreign origins, HTTP, and paths outside the content API", ()
 });
 
 Deno.test("rejects embedded URL credentials even on a trusted origin", () => {
-  assertThrows(
+  assert.throws(
     () => trustedContentUrl("https://someone:secret@apis.quran.foundation/content/api/v4/resources/sync", base),
     Error,
   );
