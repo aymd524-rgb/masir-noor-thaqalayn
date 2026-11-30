@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
+import { trustedContentUrl } from "../_shared/trusted-content-url.ts";
 
 const RESOURCE_FILTER = "quran_core:1;mushafs:5";
 const SYNC_KEY = RESOURCE_FILTER;
@@ -59,20 +60,6 @@ async function getAccessToken(): Promise<string> {
     })().finally(() => { tokenPromise = null; });
   }
   return await tokenPromise!;
-}
-
-function trustedContentUrl(value: string, contentBase: string): string {
-  const base = new URL(contentBase);
-  const candidate = value.startsWith("https://") || value.startsWith("http://")
-    ? new URL(value)
-    : new URL(`${contentBase}${value.startsWith("/") ? "" : "/"}${value}`);
-  // Do not send OAuth credentials or client identifiers to hosts/paths
-  // supplied by upstream pagination or snapshot metadata.
-  if (candidate.protocol !== "https:" || candidate.origin !== base.origin
-    || !candidate.pathname.startsWith(`${base.pathname}/`)) {
-    throw new Error("Quran Foundation returned an untrusted content URL");
-  }
-  return candidate.toString();
 }
 
 async function qfFetch(url: string): Promise<any> {
