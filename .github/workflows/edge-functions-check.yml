@@ -1,0 +1,26 @@
+name: Edge Functions typecheck
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - feat/qf-edge-mushaf-source-2026-11-29
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        run: deno check --node-modules-dir=none supabase/functions/mushaf-page/index.ts supabase/functions/mushaf-sync/index.ts
+      - name: Test Content Sync URL trust boundary
+        run: deno test --node-modules-dir=none supabase/functions/_shared/trusted-content-url.test.ts

@@ -56,6 +56,7 @@ export function MushafPageView({
           <div
             dir="rtl"
             lang="ar"
+            translate="no"
             style={{ fontSize: `calc(${scale} * 4.6cqi)` } as CSSProperties}
             className={cn("font-mushaf transition-opacity", loading && "opacity-50")}
           >
