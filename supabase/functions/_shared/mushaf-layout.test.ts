@@ -1,11 +1,11 @@
 import { strict as assert } from "node:assert";
 import { resolveMushafPageLineCount } from "./mushaf-layout.ts";
 
-Deno.test("uses the short opening frame only for the first two pages when source positions confirm it", () => {
-  assert.equal(resolveMushafPageLineCount(1, 8, 15), 8);
-  assert.equal(resolveMushafPageLineCount(2, 7, 15), 8);
-  assert.equal(resolveMushafPageLineCount(2, 9, 15), 15);
-  assert.equal(resolveMushafPageLineCount(3, 8, 15), 15);
+Deno.test("preserves all 15 source line slots on opening and regular pages", () => {
+  assert.equal(resolveMushafPageLineCount(1, 8, 15), 15);
+  assert.equal(resolveMushafPageLineCount(2, 7, 15), 15);
+  assert.equal(resolveMushafPageLineCount(76, 14, 15), 15);
+  assert.equal(resolveMushafPageLineCount(604, 15, 15), 15);
 });
 
 Deno.test("rejects metadata or line positions that cannot represent the 15-line edition", () => {
