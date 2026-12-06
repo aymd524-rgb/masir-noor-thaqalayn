@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { SURAH_AYAH_COUNTS } from "../_shared/surah-ayah-counts.ts";
+import { resolveMushafPageLineCount } from "../_shared/mushaf-layout.ts";
 
 const DEFAULT_ORIGINS = [
   "https://masir-noor-learning-circle.lovable.app",
@@ -101,8 +102,8 @@ async function getReaderPage(sb: any, page: number) {
     .maybeSingle();
   if (mushafError || !mushafRecord) throw new Error("Mushaf metadata is missing");
   const linesPerPage = Number(mushafRecord.record_data.lines_per_page);
-  if (!Number.isInteger(linesPerPage) || linesPerPage < 1 || linesPerPage > 15) {
-    throw new Error("Invalid line count in Mushaf metadata");
+  if (linesPerPage !== 15) {
+    throw new Error("Mushaf metadata does not describe the required 15-line edition");
   }
 
   const { data: pageRecord, error: pageError } = await sb.from(TABLE)
@@ -137,9 +138,9 @@ async function getReaderPage(sb: any, page: number) {
   const verseKeyById = new Map<string, string>(verseRows.map((row: any) => [String(row.record_key), String(row.record_data.verse_key)]));
 
   const maxWordLine = Math.max(...wordRows.map((row: any) => Number(row.record_data.line_number)));
-  // Opening pages in this 15-line edition use the documented short 8-line layout
-  // when the synced word positions confirm that shape; otherwise trust metadata.
-  const lineCount = page <= 2 && maxWordLine <= 8 ? 8 : linesPerPage;
+  // Opening pages use the short 8-line frame only when the synced word positions
+  // confirm it. All other pages retain the edition's required 15-line layout.
+  const lineCount = resolveMushafPageLineCount(page, maxWordLine, linesPerPage);
   const slots: (DisplayLine | null)[] = Array.from({ length: lineCount }, () => null);
   for (const row of wordRows) {
     const data = row.record_data;
