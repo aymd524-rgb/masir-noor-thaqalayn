@@ -138,8 +138,8 @@ async function getReaderPage(sb: any, page: number) {
   const verseKeyById = new Map<string, string>(verseRows.map((row: any) => [String(row.record_key), String(row.record_data.verse_key)]));
 
   const maxWordLine = Math.max(...wordRows.map((row: any) => Number(row.record_data.line_number)));
-  // Opening pages use the short 8-line frame only when the synced word positions
-  // confirm it. All other pages retain the edition's required 15-line layout.
+  // Keep all 15 source line positions. The UI may trim genuinely empty edge
+  // slots for its opening-page frame; the API does not infer a shorter layout.
   const lineCount = resolveMushafPageLineCount(page, maxWordLine, linesPerPage);
   const slots: (DisplayLine | null)[] = Array.from({ length: lineCount }, () => null);
   for (const row of wordRows) {
