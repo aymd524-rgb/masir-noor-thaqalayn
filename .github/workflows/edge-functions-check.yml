@@ -23,4 +23,4 @@ jobs:
       - name: Type-check Supabase Edge Functions
         run: deno check --node-modules-dir=none supabase/functions/mushaf-page/index.ts supabase/functions/mushaf-sync/index.ts
       - name: Test Content Sync URL trust boundary
-        run: deno test --node-modules-dir=none supabase/functions/_shared/trusted-content-url.test.ts
+        run: deno test --node-modules-dir=none supabase/functions/_shared/trusted-content-url.test.ts supabase/functions/_shared/mushaf-layout.test.ts
