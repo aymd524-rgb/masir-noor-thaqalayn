@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { trustedContentUrl } from "../_shared/trusted-content-url.ts";
+import { resolveSyncUntilSequence } from "../_shared/content-sync-sequence.ts";
 
 const RESOURCE_FILTER = "quran_core:1;mushafs:5";
 const SYNC_KEY = RESOURCE_FILTER;
@@ -242,7 +243,7 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
     }
 
     finalSyncToken = sync.next_sync_token ?? payload.next_sync_token ?? finalSyncToken;
-    syncSequence = Number(sync.sync_until_sequence ?? payload.sync_until_sequence ?? syncSequence);
+    syncSequence = resolveSyncUntilSequence(syncSequence, sync.sync_until_sequence ?? payload.sync_until_sequence);
     const hasMore = Boolean(sync.has_more ?? payload.has_more);
     const nextPage = sync.next_page_url ?? payload.next_page_url;
     if (!hasMore) break;
@@ -252,11 +253,12 @@ async function syncResource(sb: any, lockId: string, syncRunId: string) {
   }
 
   if (!finalSyncToken) throw new Error("Content Sync did not return a final sync token");
+  if (syncSequence === null) throw new Error("Content Sync did not return a sequence watermark");
   const { data: checkpointSaved, error: saveError } = await sb.rpc("qf_save_content_sync_checkpoint", {
     p_sync_key: SYNC_KEY,
     p_lock_id: lockId,
     p_sync_token: finalSyncToken,
-    p_sync_sequence: Number.isFinite(syncSequence) ? syncSequence : null,
+    p_sync_sequence: syncSequence,
     p_synced_at: new Date().toISOString(),
   });
   if (saveError || checkpointSaved !== true) throw new Error("Could not save fenced Content Sync checkpoint");
