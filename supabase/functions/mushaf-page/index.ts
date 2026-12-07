@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { SURAH_AYAH_COUNTS } from "../_shared/surah-ayah-counts.ts";
-import { resolveMushafPageLineCount, resolveSurahMarkerLines } from "../_shared/mushaf-layout.ts";
+import { resolveMushafPageLineCount, resolveSurahMarkerLines, resolveTrailingSurahMarkerLines } from "../_shared/mushaf-layout.ts";
 
 const DEFAULT_ORIGINS = [
   "https://masir-noor-learning-circle.lovable.app",
@@ -190,11 +190,13 @@ async function getReaderPage(sb: any, page: number) {
     if (ayah === count && surah < 114) {
       let lastUsed = -1;
       slots.forEach((slot, index) => { if (slot) lastUsed = index; });
-      const free = lineCount - 1 - lastUsed;
-      if (free > 0 && free <= 2) {
-        const nextSurah = surah + 1;
-        slots[lastUsed + 1] = { kind: "surah-header", surah: nextSurah };
-        if (free > 1 && nextSurah !== 9) slots[lastUsed + 2] = { kind: "basmala" };
+      const nextSurah = surah + 1;
+      if (lastUsed >= 0) {
+        const markers = resolveTrailingSurahMarkerLines(lineCount, lastUsed, nextSurah);
+        if (markers.headerIndex !== null) {
+          slots[markers.headerIndex] = { kind: "surah-header", surah: nextSurah };
+        }
+        if (markers.basmalaIndex !== null) slots[markers.basmalaIndex] = { kind: "basmala" };
       }
     }
   }
