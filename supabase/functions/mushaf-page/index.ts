@@ -221,11 +221,9 @@ async function getReaderPage(sb: any, page: number) {
     .map((row: any) => row.record_data.text)
     .filter((text: unknown): text is string => typeof text === "string" && text.length > 0);
 
-  // The frontend contract always carries 15 slots. Opening-page data may use
-  // only 8 positioned slots, so pad the response while preserving those slots;
-  // the opening-page renderer trims trailing empties for its decorated frame.
+  // The API contract is exactly 15 source line slots. Some opening-page
+  // positions are intentionally empty; preserve them rather than shifting lines.
   const responseSlots: DisplayLine[] = slots.map((slot) => slot ?? { kind: "empty" });
-  while (responseSlots.length < 15) responseSlots.push({ kind: "empty" });
 
   return {
     page,
