@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { resolveMushafPageLineCount, resolveSurahMarkerLines } from "./mushaf-layout.ts";
+import { resolveMushafPageLineCount, resolveSurahMarkerLines, resolveTrailingSurahMarkerLines } from "./mushaf-layout.ts";
 import { resolveSyncUntilSequence } from "./content-sync-sequence.ts";
 
 Deno.test("preserves all 15 source line slots on opening and regular pages", () => {
@@ -46,4 +46,25 @@ Deno.test("requires a valid and consistent sync sequence across pages", () => {
   assert.throws(() => resolveSyncUntilSequence(null, -1), Error);
   assert.throws(() => resolveSyncUntilSequence(null, 1.5), Error);
   assert.throws(() => resolveSyncUntilSequence(120, 121), Error);
+});
+
+Deno.test("places a next-surah heading in the final available line", () => {
+  // QPC reference anchor: page 76 ends Aal Imran on line 14; An-Nisa heading uses line 15.
+  assert.deepEqual(resolveTrailingSurahMarkerLines(15, 13, 4), {
+    headerIndex: 14,
+    basmalaIndex: null,
+  });
+  assert.deepEqual(resolveTrailingSurahMarkerLines(15, 12, 4), {
+    headerIndex: 13,
+    basmalaIndex: 14,
+  });
+  // Surah At-Tawbah has no basmala.
+  assert.deepEqual(resolveTrailingSurahMarkerLines(15, 12, 9), {
+    headerIndex: 13,
+    basmalaIndex: null,
+  });
+  assert.deepEqual(resolveTrailingSurahMarkerLines(15, 10, 4), {
+    headerIndex: null,
+    basmalaIndex: null,
+  });
 });
