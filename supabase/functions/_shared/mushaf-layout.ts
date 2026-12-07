@@ -44,3 +44,29 @@ export function resolveSurahMarkerLines(
     basmalaIndex: needsBasmala && basmalaLine >= 0 ? basmalaLine : null,
   };
 }
+
+/** Resolve a next-surah marker that fits in the unused tail of the current page. */
+export function resolveTrailingSurahMarkerLines(
+  linesPerPage: number,
+  lastUsedLine: number,
+  nextSurah: number,
+): { headerIndex: number | null; basmalaIndex: number | null } {
+  if (linesPerPage !== 15) {
+    throw new Error("Mushaf metadata does not describe the required 15-line edition");
+  }
+  if (!Number.isInteger(lastUsedLine) || lastUsedLine < 0 || lastUsedLine >= linesPerPage) {
+    throw new Error("Invalid last used line number in Mushaf page");
+  }
+  if (!Number.isInteger(nextSurah) || nextSurah < 2 || nextSurah > 114) {
+    throw new Error("Invalid next surah number");
+  }
+
+  const free = linesPerPage - 1 - lastUsedLine;
+  if (free < 1 || free > 2) {
+    return { headerIndex: null, basmalaIndex: null };
+  }
+  return {
+    headerIndex: lastUsedLine + 1,
+    basmalaIndex: free > 1 && nextSurah !== 9 ? lastUsedLine + 2 : null,
+  };
+}
