@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { resolveMushafPageLineCount, resolveSurahMarkerLines } from "./mushaf-layout.ts";
+import { resolveSyncUntilSequence } from "./content-sync-sequence.ts";
 
 Deno.test("preserves all 15 source line slots on opening and regular pages", () => {
   assert.equal(resolveMushafPageLineCount(1, 8, 15), 15);
@@ -35,4 +36,14 @@ Deno.test("places headings and basmala in the reserved lines before a surah", ()
     headerIndex: null,
     basmalaIndex: null,
   });
+});
+
+Deno.test("requires a valid and consistent sync sequence across pages", () => {
+  assert.equal(resolveSyncUntilSequence(null, 120), 120);
+  assert.equal(resolveSyncUntilSequence(120, 120), 120);
+  assert.throws(() => resolveSyncUntilSequence(null, null), Error);
+  assert.throws(() => resolveSyncUntilSequence(null, "120"), Error);
+  assert.throws(() => resolveSyncUntilSequence(null, -1), Error);
+  assert.throws(() => resolveSyncUntilSequence(null, 1.5), Error);
+  assert.throws(() => resolveSyncUntilSequence(120, 121), Error);
 });
