@@ -13,3 +13,34 @@ export function resolveMushafPageLineCount(page: number, maxWordLine: number, li
   // The reader can trim genuinely empty edge slots for its opening-page design.
   return linesPerPage;
 }
+
+/** Resolve zero-based heading and basmala slots before a surah's first ayah. */
+export function resolveSurahMarkerLines(
+  page: number,
+  surah: number,
+  firstLine: number,
+): { headerIndex: number | null; basmalaIndex: number | null } {
+  if (!Number.isInteger(page) || page < 1 || page > 604) {
+    throw new Error("Invalid Mushaf page number");
+  }
+  if (!Number.isInteger(surah) || surah < 1 || surah > 114) {
+    throw new Error("Invalid surah number");
+  }
+  if (!Number.isInteger(firstLine) || firstLine < 1 || firstLine > 15) {
+    throw new Error("Invalid first-ayah line number");
+  }
+
+  // Al-Fatihah uses a decorated heading on line one of the opening page.
+  // Its basmala is already part of ayah 1, so do not add another one.
+  if (page === 1 && surah === 1) {
+    return { headerIndex: 0, basmalaIndex: null };
+  }
+
+  const needsBasmala = surah !== 1 && surah !== 9;
+  const basmalaLine = firstLine - 2;
+  const headerLine = needsBasmala ? firstLine - 3 : firstLine - 2;
+  return {
+    headerIndex: headerLine >= 0 ? headerLine : null,
+    basmalaIndex: needsBasmala && basmalaLine >= 0 ? basmalaLine : null,
+  };
+}
