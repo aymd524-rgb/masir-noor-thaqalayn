@@ -9,6 +9,7 @@ const TOTAL_PAGES = 604;
 // Set VITE_QURAN_PDF_URL to the hosted copy of the supplied 604-page PDF.
 // The default path becomes active after quran.pdf is added to the public assets.
 const PDF_URL = import.meta.env.VITE_QURAN_PDF_URL || "/quran.pdf";
+const PDF_READY = Boolean(import.meta.env.VITE_QURAN_PDF_URL);
 
 export const Route = createFileRoute("/quran_/pdf")({
   head: () => ({
@@ -82,14 +83,25 @@ function QuranPdfPage() {
         </div>
 
         <div className="overflow-hidden rounded-xl border border-[#b99a5c]/70 bg-[#e6dcc8] p-1 sm:p-2">
-          <iframe
-            key={frameSrc}
-            title="صفحات قرآن کریم"
-            src={frameSrc}
-            className={full ? "h-[calc(100dvh-92px)] w-full rounded-lg bg-white" : "h-[72dvh] min-h-[480px] w-full rounded-lg bg-white sm:h-[78dvh]"}
-            loading="eager"
-            allow="fullscreen"
-          />
+          {PDF_READY ? (
+            <iframe
+              key={frameSrc}
+              title="صفحات قرآن کریم"
+              src={frameSrc}
+              className={full ? "h-[calc(100dvh-92px)] w-full rounded-lg bg-white" : "h-[72dvh] min-h-[480px] w-full rounded-lg bg-white sm:h-[78dvh]"}
+              loading="eager"
+              allow="fullscreen"
+            />
+          ) : (
+            <div className="grid min-h-[480px] place-items-center rounded-lg bg-[#fffaf0] px-5 py-12 text-center sm:min-h-[620px]">
+              <div className="max-w-md">
+                <BookOpen className="mx-auto mb-4 size-12 text-[#a27a36]" />
+                <h2 className="text-lg font-extrabold text-[#49391f]">نمایشگر قرآن آماده است</h2>
+                <p className="mt-3 text-sm leading-7 text-[#806b48]">فایل اصلی ۶۰۴ صفحه‌ای دریافت و بررسی شده است. برای نمایش عمومی، باید نسخهٔ PDF روی فضای میزبانی برنامه قرار بگیرد و نشانی آن در تنظیمات برنامه ثبت شود.</p>
+                <p className="mt-3 text-xs text-[#9a8157]">تا پیش از بارگذاری فایل، صفحهٔ آزمایشی یا متن جایگزین نمایش داده نمی‌شود.</p>
+              </div>
+            </div>
+          )}
         </div>
         <div className="mt-2 flex items-center justify-between px-1 text-xs text-[#806b48]">
           <span>صفحه {faNum(page)} از {faNum(TOTAL_PAGES)}</span>
