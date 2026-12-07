@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { SURAH_AYAH_COUNTS } from "../_shared/surah-ayah-counts.ts";
-import { resolveMushafPageLineCount } from "../_shared/mushaf-layout.ts";
+import { resolveMushafPageLineCount, resolveSurahMarkerLines } from "../_shared/mushaf-layout.ts";
 
 const DEFAULT_ORIGINS = [
   "https://masir-noor-learning-circle.lovable.app",
@@ -164,11 +164,9 @@ async function getReaderPage(sb: any, page: number) {
   }
 
   const placeHeader = (surah: number, firstLine: number) => {
-    const needsBasmala = surah !== 1 && surah !== 9;
-    const basmalaIndex = firstLine - 2;
-    const headerIndex = needsBasmala ? firstLine - 3 : firstLine - 2;
-    if (needsBasmala && basmalaIndex >= 0 && !slots[basmalaIndex]) slots[basmalaIndex] = { kind: "basmala" };
-    if (headerIndex >= 0 && !slots[headerIndex]) slots[headerIndex] = { kind: "surah-header", surah };
+    const { headerIndex, basmalaIndex } = resolveSurahMarkerLines(page, surah, firstLine);
+    if (basmalaIndex !== null && !slots[basmalaIndex]) slots[basmalaIndex] = { kind: "basmala" };
+    if (headerIndex !== null && !slots[headerIndex]) slots[headerIndex] = { kind: "surah-header", surah };
   };
 
   const firstVerses = new Map<string, { surah: number; firstLine: number }>();
@@ -183,9 +181,6 @@ async function getReaderPage(sb: any, page: number) {
     if (!current || line < current.firstLine) firstVerses.set(verseKey, { surah, firstLine: line });
   }
   for (const item of firstVerses.values()) placeHeader(item.surah, item.firstLine);
-  // Al-Fatihah's heading occupies the first line of the decorated opening page;
-  // its basmala is already part of ayah 1 and must not be added separately.
-  if (page === 1 && !slots[0]) slots[0] = { kind: "surah-header", surah: 1 };
 
   const lastRow = wordRows.at(-1)?.record_data;
   const lastVerseKey = lastRow ? verseKeyById.get(String(lastRow.verse_id)) : undefined;
