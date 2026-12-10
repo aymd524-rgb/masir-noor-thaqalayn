@@ -55,8 +55,8 @@ function QuranPage() {
             <BookOpen className="size-5" aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block font-extrabold">مصحف تصویری کامل قرآن</span>
-            <span className="block text-xs text-[#806b48]">نسخه PDF اصلی · ۶۰۴ صفحه · بدون تغییر متن</span>
+            <span className="block font-extrabold">نسخه تصویری قرآن</span>
+            <span className="block text-xs text-[#806b48]">فایل ارسالی · ۱۵۰ صفحه · بدون تغییر متن</span>
           </span>
           <span className="text-sm font-bold">←</span>
         </Link>
