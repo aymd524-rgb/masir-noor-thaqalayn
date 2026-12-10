@@ -370,7 +370,12 @@ export function MushafReader({
             </Badge>
           ))}
         </div>
-        {!isFull && <p className="text-center text-[11px] text-muted-foreground">{provenance?.attribution ?? source.attribution}</p>}
+        {!isFull && (
+          <div className="space-y-0.5 text-center text-[11px] text-muted-foreground">
+            <p>{provenance?.attribution ?? source.attribution}</p>
+            <p>فونت مصحف عثمانی حفص: Quran Foundation</p>
+          </div>
+        )}
       </div>
 
       <SearchDialog

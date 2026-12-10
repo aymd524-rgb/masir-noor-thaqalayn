@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { MushafReader } from "@/components/mushaf/MushafReader";
 import { clampPage, isValidVerse, type VerseRef } from "@/lib/mushaf/metadata";
 
@@ -19,6 +19,7 @@ export const Route = createFileRoute("/quran_/mushaf")({
     meta: [
       { title: "مصحف ۱۵ سطری | مسیر نور ثقلین" },
       { name: "description", content: "نمایشگر مصحف حفظی ۱۵ سطری با ورق زدن، انتخاب سوره و جزء، جست‌وجوی آیه و نشانک." },
+      { name: "google", content: "notranslate" },
       { property: "og:title", content: "مصحف ۱۵ سطری | مسیر نور ثقلین" },
       { property: "og:description", content: "نمایشگر مصحف حفظی ۱۵ سطری برای تلاوت و حفظ قرآن کریم." },
       { property: "og:type", content: "website" },
@@ -39,12 +40,15 @@ function MushafPage() {
   }
 
   return (
-    <MushafReader
+    <div className="mx-auto max-w-3xl px-3 pt-3">
+      <div className="mb-3 flex justify-start"><Link to="/quran/pdf" className="rounded-xl border border-[#c7a45d]/50 bg-[#fffaf0] px-3 py-2 text-sm font-bold text-[#80612b] shadow-sm">مطالعه نسخه تصویری PDF قرآن (۶۰۴ صفحه)</Link></div>
+      <MushafReader
       page={page}
       verse={verse}
       onNavigate={(p, v) =>
         navigate({ search: { page: p, verse: v ? `${v.surah}:${v.ayah}` : undefined }, replace: true })
       }
     />
+    </div>
   );
 }

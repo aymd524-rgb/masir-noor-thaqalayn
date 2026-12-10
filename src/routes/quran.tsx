@@ -47,6 +47,19 @@ function QuranPage() {
           </span>
           <span className="text-sm font-bold">←</span>
         </Link>
+        <Link
+          to="/quran/pdf"
+          className="mt-3 flex items-center gap-3 rounded-2xl border border-[#c7a45d]/50 bg-[#fffaf0] p-4 text-[#5b4728] shadow-sm transition-colors hover:bg-[#f7efdF]"
+        >
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#c7a45d]/50 bg-white text-[#8b682b]">
+            <BookOpen className="size-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-extrabold">نسخه تصویری قرآن</span>
+            <span className="block text-xs text-[#806b48]">فایل ارسالی · ۱۵۰ صفحه · بدون تغییر متن</span>
+          </span>
+          <span className="text-sm font-bold">←</span>
+        </Link>
         <section>
           <SectionTitle title="مسیرهای یادگیری" />
           <div className="grid grid-cols-3 gap-3">
