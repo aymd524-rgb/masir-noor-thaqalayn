@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { faNum } from "@/lib/format";
 
-const TOTAL_PAGES = 604;
-// Set VITE_QURAN_PDF_URL to the hosted copy of the supplied 604-page PDF.
+const TOTAL_PAGES = 150;
+// Set VITE_QURAN_PDF_URL to the hosted copy of the supplied 150-page PDF.
 // The default path becomes active after quran.pdf is added to the public assets.
 const PDF_URL = import.meta.env.VITE_QURAN_PDF_URL || "/quran.pdf";
 const PDF_READY = Boolean(import.meta.env.VITE_QURAN_PDF_URL);
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/quran_/pdf")({
   head: () => ({
     meta: [
       { title: "قرآن کریم | نسخه تصویری مصحف — مسیر نور ثقلین" },
-      { name: "description", content: "مطالعه نسخه تصویری ۶۰۴ صفحه‌ای قرآن کریم با ورق‌زدن و بزرگ‌نمایی." },
+      { name: "description", content: "مطالعه نسخه تصویری ارسالی قرآن در ۱۵۰ صفحه با ورق‌زدن و بزرگ‌نمایی." },
     ],
   }),
   component: QuranPdfPage,
@@ -54,7 +54,7 @@ function QuranPdfPage() {
               </div>
               <div>
                 <h1 className="text-lg font-extrabold text-[#49391f] sm:text-xl">قرآن کریم</h1>
-                <p className="mt-1 text-xs text-[#806b48] sm:text-sm">نسخه تصویری مصحف · ۶۰۴ صفحه</p>
+                <p className="mt-1 text-xs text-[#806b48] sm:text-sm">نسخه تصویری ارسالی · ۱۵۰ صفحه</p>
               </div>
             </div>
             <Link to="/quran/mushaf" className="text-xs font-bold text-[#80612b] underline underline-offset-4">نمایشگر متنی</Link>
@@ -97,7 +97,7 @@ function QuranPdfPage() {
               <div className="max-w-md">
                 <BookOpen className="mx-auto mb-4 size-12 text-[#a27a36]" />
                 <h2 className="text-lg font-extrabold text-[#49391f]">نمایشگر قرآن آماده است</h2>
-                <p className="mt-3 text-sm leading-7 text-[#806b48]">فایل اصلی ۶۰۴ صفحه‌ای دریافت و بررسی شده است. برای نمایش عمومی، باید نسخهٔ PDF روی فضای میزبانی برنامه قرار بگیرد و نشانی آن در تنظیمات برنامه ثبت شود.</p>
+                <p className="mt-3 text-sm leading-7 text-[#806b48]">نسخهٔ ارسالی قرآن شامل ۱۵۰ صفحه است. برای نمایش عمومی، باید همین فایل روی فضای میزبانی برنامه قرار بگیرد و نشانی آن در تنظیمات برنامه ثبت شود. برای نمایش عمومی، باید نسخهٔ PDF روی فضای میزبانی برنامه قرار بگیرد و نشانی آن در تنظیمات برنامه ثبت شود.</p>
                 <p className="mt-3 text-xs text-[#9a8157]">تا پیش از بارگذاری فایل، صفحهٔ آزمایشی یا متن جایگزین نمایش داده نمی‌شود.</p>
               </div>
             </div>
